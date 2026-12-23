@@ -1,8 +1,10 @@
+pydantic
 langchain-core
 langgraph
 langgraph-cli
 langchain-groq
 langchain-text-splitters
+langchain-community
 fastembed
 google-api-python-client
 google-auth-oauthlib
