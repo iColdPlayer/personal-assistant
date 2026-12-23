@@ -1,8 +1,15 @@
 from __future__ import annotations
+import json
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from langchain_core.tools import tool
 
+from agents.utils.media import (
+    IMAGE_SUFFIXES,
+    image_content_block,
+    pil_image_content_block,
+)
 from agents.utils.schemas import (
     CreateChartInput,
     CreateDocxInput,
@@ -14,7 +21,31 @@ from agents.utils.schemas import (
 
 OUTPUT_DIR = Path("outputs")
 OUTPUT_DIR.mkdir(exist_ok=True)
-MAX_READ_CHARS = 4000  # Hard cap (~1,000 tokens) so huge PDFs/CSVs never nuke your API bill
+MAX_READ_CHARS = 16_000  # Keep enough document context while protecting API cost
+READABLE_SUFFIXES = {
+    ".docx",
+    ".pdf",
+    ".pptx",
+    ".xlsx",
+    ".csv",
+    ".txt",
+    ".md",
+    *IMAGE_SUFFIXES,
+}
+FILE_KINDS = {
+    ".docx": "Word document",
+    ".pdf": "PDF",
+    ".pptx": "PowerPoint",
+    ".xlsx": "Excel workbook",
+    ".csv": "CSV",
+    ".txt": "text",
+    ".md": "Markdown",
+    ".png": "image",
+    ".jpg": "image",
+    ".jpeg": "image",
+    ".webp": "image",
+    ".gif": "image",
+}
 
 
 # alternative document reading https://github.com/RapidAI/RapidOCR
@@ -42,18 +73,54 @@ def _cached_read(file_path: str, mtime: float) -> str:
                 total += len(t)
                 if total >= MAX_READ_CHARS:
                     break
+        if total < MAX_READ_CHARS:
+            for table in doc.tables:
+                for row in table.rows:
+                    line = "\t".join(
+                        cell.text.strip().replace("\n", " ") for cell in row.cells
+                    )
+                    if line.strip():
+                        chunks.append(line)
+                        total += len(line)
+                        if total >= MAX_READ_CHARS:
+                            break
+                if total >= MAX_READ_CHARS:
+                    break
         text = "\n".join(chunks)
 
     elif ext == ".pdf":
-        import fitz
+        import pymupdf
         chunks, total = [], 0
-        with fitz.open(p) as pdf:
+        with pymupdf.open(p) as pdf:
             for page in pdf:
                 t = page.get_text()
                 chunks.append(t)
                 total += len(t)
                 if total >= MAX_READ_CHARS:
                     break
+        text = "\n".join(chunks)
+
+    elif ext == ".pptx":
+        from pptx import Presentation
+
+        prs = Presentation(str(p))
+        chunks, total = [], 0
+        for idx, slide in enumerate(prs.slides, start=1):
+            chunks.append(f"--- Slide {idx} ---")
+            for shape in slide.shapes:
+                if not getattr(shape, "has_text_frame", False):
+                    continue
+                for line in shape.text.strip().splitlines():
+                    cleaned = line.strip()
+                    if cleaned:
+                        chunks.append(cleaned)
+                        total += len(cleaned)
+                        if total >= MAX_READ_CHARS:
+                            break
+                if total >= MAX_READ_CHARS:
+                    break
+            if total >= MAX_READ_CHARS:
+                break
         text = "\n".join(chunks)
 
     elif ext == ".xlsx":
@@ -86,13 +153,105 @@ def _cached_read(file_path: str, mtime: float) -> str:
     return text
 
 
+def _pdf_page_blocks(path: Path, max_pages: int = 3) -> list[dict[str, str]] | None:
+    """Render scanned/image-only PDF pages so the vision model can read them."""
+    import pymupdf
+    from PIL import Image
+
+    try:
+        with pymupdf.open(path) as pdf:
+            page_count = min(len(pdf), max_pages)
+            if page_count == 0:
+                return None
+            blocks = [
+                {
+                    "type": "text",
+                    "text": (
+                        f"PDF `{path.name}` has no extractable text (likely scanned). "
+                        f"Attached rendered pages 1-{page_count}; use them to answer."
+                    ),
+                }
+            ]
+            for index in range(page_count):
+                pixmap = pdf[index].get_pixmap(dpi=110)
+                image = Image.frombytes(
+                    "RGB", (pixmap.width, pixmap.height), pixmap.samples
+                )
+                blocks.append(pil_image_content_block(image))
+            return blocks
+    except Exception:
+        return None
+
+
 @tool(args_schema=ReadDocumentInput)
-def read_document(file_path: str) -> str:
-    """Read text/tables from .docx, .pdf, .xlsx, or .txt."""
+def read_document(file_path: str) -> str | list[dict[str, str]]:
+    """Read text/tables from .docx, .pdf, .pptx, .xlsx, .csv, .txt, .md, or view an image file.
+
+    All user-uploaded and generated files live in the shared `outputs/` folder,
+    for example `outputs/report.pdf` or `outputs/photo.png`.
+    """
     p = Path(file_path)
     if not p.exists():
         return f"File not found: {file_path}"
-    return _cached_read(str(p.resolve()), p.stat().st_mtime)
+    if not p.is_file():
+        return f"Not a file: {file_path}"
+
+    ext = p.suffix.lower()
+    if ext in IMAGE_SUFFIXES:
+        block = image_content_block(p)
+        if block is None:
+            return f"Could not read image file: {file_path}"
+        return [
+            {
+                "type": "text",
+                "text": (
+                    f"Attached image `{p.name}` ({block['mime_type']}). "
+                    "Use the image directly to answer the user's question."
+                ),
+            },
+            block,
+        ]
+    text = _cached_read(str(p.resolve()), p.stat().st_mtime)
+    if ext == ".pdf" and not text.strip():
+        page_blocks = _pdf_page_blocks(p)
+        if page_blocks:
+            return page_blocks
+    return text
+
+
+@tool
+def list_files() -> str:
+    """List all uploaded and generated files in the shared `outputs/` folder."""
+    if not OUTPUT_DIR.exists():
+        return "No files found in outputs/."
+    files = [
+        p
+        for p in OUTPUT_DIR.iterdir()
+        if p.is_file()
+        and not p.name.startswith(".")
+        and p.suffix.lower() in READABLE_SUFFIXES
+    ]
+    if not files:
+        return "No files found in outputs/."
+
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    lines = [f"Files in outputs/ ({len(files)}):"]
+    for p in files[:50]:
+        try:
+            stat = p.stat()
+        except OSError:
+            continue
+        modified = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime(
+            "%Y-%m-%d %H:%M UTC"
+        )
+        kind = FILE_KINDS.get(p.suffix.lower(), "file")
+        lines.append(
+            f"- outputs/{p.name} — {kind}, {stat.st_size:,} bytes, modified {modified}"
+        )
+    if len(files) > 50:
+        lines.append(f"...and {len(files) - 50} more files.")
+    lines.append("Use read_document(file_path='outputs/<filename>') to read a file.")
+    return "\n".join(lines)
 
 
 @tool(args_schema=CreateDocxInput, return_direct=True)
@@ -244,10 +403,24 @@ def create_chart_or_diagram(
     fig.tight_layout()
     fig.savefig(out, dpi=150)
     plt.close(fig)
+
+    # Sidecar lets the Streamlit UI redraw an interactive (zoomable/hover) chart.
+    out.with_name(f"{out.stem}.chart.json").write_text(
+        json.dumps(
+            {
+                "chart_type": chart_type,
+                "title": title,
+                "labels": labels,
+                "values": values,
+            }
+        ),
+        encoding="utf-8",
+    )
     return f"✅ Saved image to `{out.resolve()}`"
 
 
 OFFICE_TOOLS = [
+    list_files,
     read_document,
     create_docx,
     create_excel,

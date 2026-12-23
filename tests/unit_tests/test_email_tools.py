@@ -129,3 +129,70 @@ def test_tool_rejects_invalid_input_via_pydantic(monkeypatch) -> None:
     monkeypatch.setattr(gmail, "get_email", lambda _id: {})
     with pytest.raises(Exception):
         tools.read_email.invoke({"email_id": "../etc/passwd"})
+
+
+def test_service_reauths_in_browser_when_refresh_token_is_revoked(
+    monkeypatch, tmp_path
+) -> None:
+    from google.auth.exceptions import RefreshError
+
+    token_file = tmp_path / "token.json"
+    creds_file = tmp_path / "credentials.json"
+    token_file.write_text('{"token": "stale"}', encoding="utf-8")
+    creds_file.write_text("{}", encoding="utf-8")
+
+    class _StaleCreds:
+        expired = True
+        valid = False
+        refresh_token = "revoked"
+
+        def refresh(self, _request):
+            raise RefreshError("invalid_grant: Token has been expired or revoked.")
+
+    class _NewCreds:
+        expired = False
+        valid = True
+        refresh_token = "fresh"
+
+        def to_json(self) -> str:
+            return '{"token": "fresh"}'
+
+    calls = {"refresh": 0, "flow": 0, "build": 0}
+
+    class _FakeCredentials:
+        @staticmethod
+        def from_authorized_user_file(_path, _scopes):
+            calls["refresh"] += 1
+            return _StaleCreds()
+
+    class _FakeFlow:
+        @staticmethod
+        def from_client_secrets_file(_path, _scopes):
+            return _FakeFlow()
+
+        def run_local_server(self, **kwargs):
+            calls["flow"] += 1
+            calls["flow_kwargs"] = kwargs
+            return _NewCreds()
+
+    def _fake_build(_name, _version, credentials, cache_discovery):
+        calls["build"] += 1
+        calls["credentials"] = credentials
+        return object()
+
+    monkeypatch.setattr(gmail, "TOKEN_FILE", token_file)
+    monkeypatch.setattr(gmail, "CREDENTIALS_FILE", creds_file)
+    monkeypatch.setattr(gmail, "Credentials", _FakeCredentials)
+    monkeypatch.setattr(gmail, "InstalledAppFlow", _FakeFlow)
+    monkeypatch.setattr(gmail, "build", _fake_build)
+
+    gmail._service.__wrapped__()
+
+    assert calls["refresh"] == 1
+    assert calls["flow"] == 1
+    assert calls["build"] == 1
+    assert calls["flow_kwargs"]["port"] == 0
+    assert calls["flow_kwargs"]["access_type"] == "offline"
+    assert calls["flow_kwargs"]["prompt"] == "consent"
+    assert calls["flow_kwargs"]["open_browser"] is True
+    assert token_file.read_text(encoding="utf-8") == '{"token": "fresh"}'

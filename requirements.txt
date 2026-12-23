@@ -3,6 +3,9 @@ langchain-core
 langgraph
 langgraph-cli
 langchain-groq
+langchain-google-genai
+langchain-anthropic
+langchain-openai
 langchain-text-splitters
 langchain-community
 fastembed
@@ -16,3 +19,5 @@ reportlab
 pillow
 matplotlib
 pymupdf
+streamlit
+plotly

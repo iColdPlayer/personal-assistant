@@ -10,7 +10,6 @@ from langchain.agents.middleware import (
     before_model,
     dynamic_prompt,
 )
-from langchain.chat_models import init_chat_model
 from langchain_core.caches import BaseCache
 from langchain_core.globals import set_llm_cache
 from langchain_core.load import dumps, loads
@@ -21,6 +20,11 @@ from .emails.tools import EMAIL_TOOLS
 from .jobs.tools import JOB_TOOLS
 from .office.tools import OFFICE_TOOLS
 from .others.tools import OTHER_TOOLS, get_user_time_context
+from .utils.models import (
+    build_chat_model,
+    default_model_key,
+    resolve_model_key,
+)
 
 
 # 1. PERSISTENT DISK CACHE: Survives server restarts, zero extra packages, auto-invalidates on prompt/input changes
@@ -64,17 +68,7 @@ class PersistentSQLiteCache(BaseCache):
 set_llm_cache(PersistentSQLiteCache())
 
 
-# 2. 10X CHEAPER MODEL + AUTOMATIC FALLBACK (No sampling conflicts on Gemini 2.5/3.5)
-PRIMARY_MODEL = init_chat_model(
-    os.getenv("GOOGLE_MODEL", "google_genai:gemini-2.5-flash-lite"),
-    max_output_tokens=1024,
-)
-FALLBACK_MODEL = init_chat_model(
-    "google_genai:gemini-2.5-flash",
-    max_output_tokens=1024,
-)
-MODEL_WITH_FALLBACK = PRIMARY_MODEL.with_fallbacks([FALLBACK_MODEL])
-
+# 2. MULTI-PROVIDER MODELS (selected per chat from the Streamlit UI)
 ALL_TOOLS = [*EMAIL_TOOLS, *OTHER_TOOLS, *OFFICE_TOOLS, *JOB_TOOLS]
 DIRECT_TOOLS = {x.name for x in ALL_TOOLS if getattr(x, "return_direct", False)}
 
@@ -91,8 +85,9 @@ JOB_KEYWORDS = (
 OFFICE_KEYWORDS = (
     "pdf", "docx", "word", "excel", "xlsx", "spreadsheet", "ppt", "pptx",
     "slide", "presentation", "presentasi", "document", "dokumen", "file",
-    "chart", "diagram", "grafik", "read_document", "baca file", "laporan",
-    "report", "resume", "cv", "surat",
+    "files", "chart", "diagram", "grafik", "read_document", "baca file", "laporan",
+    "report", "resume", "cv", "surat", "image", "gambar", "foto", "photo",
+    "picture", "upload", "unggah", "lampiran", "attachment", "outputs",
 )
 OTHER_KEYWORDS = (
     "calculate", "calculator", "math", "hitung", "search", "web", "news",
@@ -106,12 +101,29 @@ OFFICE_TOOL_NAMES = {t.name for t in OFFICE_TOOLS}
 OTHER_TOOL_NAMES = {t.name for t in OTHER_TOOLS}
 
 
+def _content_text(content) -> str:
+    """Extract only text from string or multimodal content blocks."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict):
+                text = block.get("text")
+                if text:
+                    parts.append(str(text))
+        return " ".join(parts)
+    return str(content or "")
+
+
 def _recent_text(messages) -> str:
     """Last few human/assistant messages so short confirmations keep context."""
     parts = []
     for msg in reversed(messages):
         if msg.type in ("human", "ai"):
-            text = msg.content if isinstance(msg.content, str) else str(msg.content)
+            text = _content_text(msg.content)
             if text:
                 parts.append(text.lower())
             if len(parts) >= 4:
@@ -133,7 +145,7 @@ def _active_groups(text: str) -> set[str]:
 
 
 def _tool_names_for(groups: set[str]) -> set[str]:
-    names = set()
+    names = {"list_files", "read_document"}
     if "email" in groups:
         names |= EMAIL_TOOL_NAMES
     if "job" in groups:
@@ -182,6 +194,7 @@ CORE_PROMPT = """You are a direct, factual assistant.
 <tool_rules>
 - Math: use `calculator`.
 - Current events/facts/prices/versions: use `web_search` with the current date below. Only re-search if results lack facts. Cite source links & dates.
+- Shared files: user uploads and generated files live in `outputs/` across all chats. Use `list_files` to discover them and `read_document(file_path="outputs/<name>")` to read documents/PDFs or view images before answering about them.
 </tool_rules>"""
 
 EMAIL_PROMPT = """<email_rules>
@@ -195,6 +208,14 @@ JOB_PROMPT = """<job_rules>
 - STRICTLY EXCLUDE: category/browse links, AI-training/talent farms (micro1, Outlier, Turing, Mercor, Arc, etc.), and US/EU/UK/LATAM/visa-restricted roles.
 - REQUIRED FORMAT per job: **Role & Company** | **Compensation** | **Location/Timezone** | **Key Stack** | **Direct Apply Link**.
 </job_rules>"""
+
+OFFICE_PROMPT = """<file_rules>
+- All user-uploaded and assistant-generated files are stored in the shared local `outputs/` folder and are available in every chat.
+- When the user mentions files, documents, images, or attachments without giving an exact filename, call `list_files` first.
+- Read a file with `read_document(file_path="outputs/<filename>")`. It supports PDF, images, DOCX, PPTX, XLSX, CSV, TXT, and Markdown.
+- Files attached to the current user message are listed in the message text; read them before answering questions about their content.
+- Never guess file contents. Base answers only on `read_document` results.
+</file_rules>"""
 
 
 @dynamic_prompt
@@ -213,6 +234,8 @@ def inject_dynamic_context(request: ModelRequest) -> str:
         sections.append(EMAIL_PROMPT)
     if "job" in groups:
         sections.append(JOB_PROMPT)
+    if "office" in groups:
+        sections.append(OFFICE_PROMPT)
 
     # Keep live time at the very bottom so Gemini caches the static prompt prefix above it
     sections.append(f"<context>\n{live_time_str}\n</context>")
@@ -240,14 +263,33 @@ def direct_ai_bubble(state, runtime):
     return None
 
 
-graph = create_agent(
-    model=MODEL_WITH_FALLBACK,
-    tools=ALL_TOOLS,
-    middleware=[
-        trim_chat_history,
-        DynamicToolFilter(),
-        inject_dynamic_context,
-        direct_ai_bubble,
-    ],
-    name="Your AI Bestfriend",
-)
+_AGENT_CACHE: dict[str, object] = {}
+
+
+def _build_agent(model_key: str | None = None):
+    key = resolve_model_key(model_key)
+    return create_agent(
+        model=build_chat_model(key),
+        tools=ALL_TOOLS,
+        middleware=[
+            trim_chat_history,
+            DynamicToolFilter(),
+            inject_dynamic_context,
+            direct_ai_bubble,
+        ],
+        name="Your AI Bestfriend",
+    )
+
+
+def get_agent(model_key: str | None = None):
+    """Return a cached agent for the requested model key."""
+    key = resolve_model_key(model_key)
+    agent = _AGENT_CACHE.get(key)
+    if agent is None:
+        agent = _build_agent(key)
+        _AGENT_CACHE[key] = agent
+    return agent
+
+
+DEFAULT_MODEL_KEY = default_model_key()
+graph = get_agent(DEFAULT_MODEL_KEY)

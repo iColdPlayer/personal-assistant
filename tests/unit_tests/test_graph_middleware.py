@@ -30,26 +30,40 @@ def test_dynamic_tool_filter_selects_relevant_tools() -> None:
         "sync_inbox",
         "send_email",
         "reply_to_email",
+        "list_files",
+        "read_document",
     }
 
     job_tools = middleware.wrap_model_call(
         _DummyRequest("find remote python jobs"),
         lambda req: {t.name for t in req.tools},
     )
-    assert job_tools == {"search_jobs", "read_job_post"}
+    assert job_tools == {
+        "search_jobs",
+        "read_job_post",
+        "list_files",
+        "read_document",
+    }
 
     office_tools = middleware.wrap_model_call(
         _DummyRequest("make me a pdf cv"),
         lambda req: {t.name for t in req.tools},
     )
     assert "create_pdf" in office_tools
+    assert "read_document" in office_tools
+    assert "list_files" in office_tools
     assert "search_emails" not in office_tools
 
     general_tools = middleware.wrap_model_call(
         _DummyRequest("hello there"),
         lambda req: {t.name for t in req.tools},
     )
-    assert general_tools == {"calculator", "web_search"}
+    assert general_tools == {
+        "calculator",
+        "web_search",
+        "list_files",
+        "read_document",
+    }
 
 
 def test_dynamic_tool_filter_keeps_email_context_for_confirmation() -> None:

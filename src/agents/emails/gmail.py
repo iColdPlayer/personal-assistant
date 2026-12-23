@@ -4,6 +4,7 @@ from email.message import EmailMessage
 from functools import lru_cache
 from pathlib import Path
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
@@ -45,18 +46,52 @@ def get_cached_email(msg_id: str) -> dict | None:
     return _FULL_CACHE.get(msg_id)
 
 
+def _run_oauth_flow():
+    if not CREDENTIALS_FILE.exists():
+        raise RuntimeError(
+            f"Gmail re-authentication required, but {CREDENTIALS_FILE} is missing."
+        )
+    print(
+        "[gmail] Re-authentication required. Opening browser for Google consent...",
+        flush=True,
+    )
+    flow = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_FILE), SCOPES)
+    creds = flow.run_local_server(
+        port=0,
+        access_type="offline",
+        prompt="consent",
+        open_browser=True,
+    )
+    TOKEN_FILE.write_text(creds.to_json())
+    return creds
+
+
 @lru_cache(maxsize=1)
 def _service():
     creds = None
     if TOKEN_FILE.exists():
-        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
+        try:
+            creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+        except (ValueError, OSError):
+            creds = None
+
+    if creds and creds.expired and creds.refresh_token:
+        try:
             creds.refresh(Request())
-        else:
-            flow = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_FILE), SCOPES)
-            creds = flow.run_local_server(port=0)
-        TOKEN_FILE.write_text(creds.to_json())
+        except RefreshError:
+            print(
+                "[gmail] Refresh token expired or revoked; requesting a new one.",
+                flush=True,
+            )
+            creds = None
+            try:
+                TOKEN_FILE.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    if not creds or not creds.valid:
+        creds = _run_oauth_flow()
+
     return build("gmail", "v1", credentials=creds, cache_discovery=False)
 
 
