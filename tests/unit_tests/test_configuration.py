@@ -1,6 +1,8 @@
+import pytest
 from langgraph.pregel import Pregel
 
-from agents.graph import calculator, graph, utc_now
+from agents.graph import graph
+from agents.others.tools import calculator
 
 
 def test_graph_compiles() -> None:
@@ -12,7 +14,10 @@ def test_calculator_tool() -> None:
     assert result == "14"
 
 
-def test_utc_now_tool() -> None:
-    result = utc_now.invoke({})
-    assert isinstance(result, str)
-    assert "T" in result
+def test_calculator_allows_small_exponents() -> None:
+    assert calculator.invoke({"expression": "2 ** 10"}) == "1024"
+
+
+def test_calculator_rejects_dangerous_exponent() -> None:
+    with pytest.raises(ValueError, match="Exponent"):
+        calculator.invoke({"expression": "9 ** 1000"})

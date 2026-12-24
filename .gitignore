@@ -1,7 +1,9 @@
 .vs/
 .claude/
+.agents/
 .idea/
 outputs
+.tmp_*
 #Emacs backup
 *~
 # Byte-compiled / optimized / DLL files
@@ -120,7 +122,17 @@ celerybeat.pid
 *.pem
 *.key
 *.crt
+# Local Streamlit secrets (keep .streamlit/config.toml tracked)
+.streamlit/secrets.toml
+.streamlit/secrets.*
+
+# Google OAuth / service-account credentials
 credentials.json
+credentials*.json
+*credentials*.json
+client_secret*.json
+service-account*.json
+service_account*.json
 # SSH private keys (no file extension, so *.key never matches them)
 id_rsa
 id_dsa
@@ -139,7 +151,10 @@ id_ed25519
 
 # Tokens, cookie jars, and git credential stores
 token.json
+tokens.json
+*.token.json
 .vectors.json
+vectors_old.json
 Cookies
 Cookies.db
 cookies.sqlite
@@ -197,3 +212,4 @@ virtualenv/
 scratch/
 
 .langgraph_api/
+.langchain_cache.db
