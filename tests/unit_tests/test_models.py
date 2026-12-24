@@ -25,7 +25,7 @@ def test_model_ids_support_provider_prefixes_and_env_overrides(monkeypatch) -> N
     monkeypatch.setenv("DEEPSEEK_MODEL", "deepseek-v4.1-1214")
 
     assert models.model_id_for("claude") == "claude-opus-5.5"
-    assert models.model_id_for("nvidia") == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert models.model_id_for("nvidia") == "nvidia/nemotron-3.5-lightning-30b-a3b"
     assert models.model_id_for("deepseek") == "deepseek-v4.1-1214"
 
 
@@ -71,7 +71,7 @@ def test_build_chat_model_constructs_each_provider(monkeypatch) -> None:
     assert claude.max_tokens == 1024
 
     assert type(nvidia).__name__ == "ChatOpenAI"
-    assert nvidia.model_name == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert nvidia.model_name == "nvidia/nemotron-3.5-lightning-30b-a3b"
     assert nvidia.openai_api_base == "https://integrate.api.nvidia.com/v1"
     assert nvidia.stream_usage is False
 
@@ -122,3 +122,33 @@ def test_graph_get_agent_uses_and_caches_selected_model(monkeypatch) -> None:
     assert built == ["claude"]
     assert first is second
     assert first == {"model": "model:claude", "name": "Your AI Bestfriend"}
+
+
+def test_graph_get_agent_cache_rebuilds_when_model_id_changes(monkeypatch) -> None:
+    import agents.graph as graph_module
+
+    built: list[str] = []
+
+    def fake_build_chat_model(key: str):
+        built.append(key)
+        return f"model:{key}:{models.model_id_for(key)}"
+
+    monkeypatch.setattr(graph_module, "build_chat_model", fake_build_chat_model)
+    monkeypatch.setattr(
+        graph_module,
+        "create_agent",
+        lambda **kwargs: {"model": kwargs["model"], "name": kwargs["name"]},
+    )
+    monkeypatch.setattr(graph_module, "_AGENT_CACHE", {})
+    monkeypatch.setenv("NVIDIA_API_KEY", "nvidia-key")
+    monkeypatch.setenv("NVIDIA_MODEL", "nvidia/model-a")
+
+    first = graph_module.get_agent("nvidia")
+    same = graph_module.get_agent("nvidia")
+    monkeypatch.setenv("NVIDIA_MODEL", "nvidia/model-b")
+    rebuilt = graph_module.get_agent("nvidia")
+
+    assert built == ["nvidia", "nvidia"]
+    assert first is same
+    assert rebuilt is not first
+    assert rebuilt["model"].endswith("nvidia/model-b")

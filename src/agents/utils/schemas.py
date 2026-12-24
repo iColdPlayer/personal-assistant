@@ -320,6 +320,133 @@ class CreatePptxInput(StrictModel):
         return value
 
 
+class DiagramNode(StrictModel):
+    id: str = Field(
+        min_length=1,
+        max_length=64,
+        description="Unique node key referenced by edges/groups, e.g. 'api'.",
+    )
+    label: str = Field(
+        min_length=1,
+        max_length=160,
+        description="Short visible label, e.g. 'Payments API'.",
+    )
+    group: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Optional group id that contains this node.",
+    )
+    shape: Literal["rounded", "box", "database", "decision"] = Field(
+        default="rounded",
+        description="Node shape: rounded (service), box (component), database, or decision.",
+    )
+
+    @field_validator("id")
+    @classmethod
+    def validate_id(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("id must not be empty")
+        return _reject_control_chars(cleaned)
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("label must not be empty")
+        if len(cleaned) > 160:
+            raise ValueError("label must be at most 160 characters")
+        return _reject_body_control_chars(cleaned)
+
+    @field_validator("group")
+    @classmethod
+    def validate_group(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        return _reject_control_chars(cleaned)
+
+
+class DiagramEdge(StrictModel):
+    source: str = Field(
+        min_length=1, max_length=64, description="Source node id."
+    )
+    target: str = Field(
+        min_length=1, max_length=64, description="Target node id."
+    )
+    label: str = Field(
+        default="",
+        max_length=120,
+        description="Optional edge label such as protocol or action.",
+    )
+    style: Literal["arrow", "line", "dotted", "thick"] = Field(
+        default="arrow",
+        description="Edge style: arrow, line, dotted, or thick.",
+    )
+
+    @field_validator("source", "target")
+    @classmethod
+    def validate_endpoint(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("edge endpoint must not be empty")
+        return _reject_control_chars(cleaned)
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            return ""
+        if len(cleaned) > 120:
+            raise ValueError("label must be at most 120 characters")
+        return _reject_body_control_chars(cleaned)
+
+
+class DiagramGroup(StrictModel):
+    id: str = Field(
+        min_length=1,
+        max_length=64,
+        description="Unique group key referenced by nodes or child groups.",
+    )
+    label: str = Field(
+        min_length=1,
+        max_length=120,
+        description="Visible group title, e.g. 'AWS VPC' or 'Private subnet'.",
+    )
+    parent: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Optional parent group id for nested groups.",
+    )
+
+    @field_validator("id")
+    @classmethod
+    def validate_id(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("id must not be empty")
+        return _reject_control_chars(cleaned)
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, value: str) -> str:
+        return _validate_text(value, max_length=120, field_name="label")
+
+    @field_validator("parent")
+    @classmethod
+    def validate_parent(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        return _reject_control_chars(cleaned)
+
+
 class CreateChartInput(StrictModel):
     filename: str = Field(min_length=1, max_length=128)
     chart_type: Literal["bar", "line", "pie"]
@@ -358,6 +485,183 @@ class CreateChartInput(StrictModel):
         if len(self.labels) != len(self.values):
             raise ValueError("labels and values must have the same length")
         return self
+
+
+class CreateDiagramInput(StrictModel):
+    filename: str = Field(
+        min_length=1,
+        max_length=128,
+        description="Output base filename without extension, e.g. 'merchant-payment-architecture'.",
+    )
+    title: str = Field(
+        min_length=1,
+        max_length=300,
+        description="Human-readable diagram title.",
+    )
+    description: str = Field(
+        default="",
+        max_length=5_000,
+        description="Optional short explanation shown above the diagram and in Markdown.",
+    )
+    direction: Literal["LR", "RL", "TB", "BT"] = Field(
+        default="LR",
+        description="Layout direction: LR (left-to-right) or TB (top-to-bottom).",
+    )
+    groups: list[DiagramGroup] = Field(
+        default_factory=list,
+        max_length=30,
+        description="Optional visual groups (VPCs, clusters, zones, tiers). Groups can be nested via parent.",
+    )
+    nodes: list[DiagramNode] = Field(
+        min_length=1,
+        max_length=80,
+        description="Diagram components/services/datastores. Use concise labels and assign a group when relevant.",
+    )
+    edges: list[DiagramEdge] = Field(
+        default_factory=list,
+        max_length=160,
+        description="Connections/arrows between node ids, with optional short labels.",
+    )
+    ascii_preview: str = Field(
+        default="",
+        max_length=20_000,
+        description="Optional plain-text ASCII diagram for the Markdown export.",
+    )
+
+    @field_validator("filename")
+    @classmethod
+    def validate_filename(cls, value: str) -> str:
+        return _validate_filename(value)
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        return _validate_text(value, max_length=300, field_name="title")
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) > 5_000:
+            raise ValueError("description must be at most 5000 characters")
+        return _reject_body_control_chars(cleaned) if cleaned else ""
+
+    @field_validator("ascii_preview")
+    @classmethod
+    def validate_ascii_preview(cls, value: str) -> str:
+        cleaned = value.strip("\n")
+        if len(cleaned) > 20_000:
+            raise ValueError("ascii_preview must be at most 20000 characters")
+        return _reject_body_control_chars(cleaned) if cleaned.strip() else ""
+
+    @model_validator(mode="after")
+    def validate_references(self):
+        node_ids = [node.id for node in self.nodes]
+        if len(set(node_ids)) != len(node_ids):
+            raise ValueError("node ids must be unique")
+        group_ids = [group.id for group in self.groups]
+        if len(set(group_ids)) != len(group_ids):
+            raise ValueError("group ids must be unique")
+        group_set = set(group_ids)
+        node_set = set(node_ids)
+        for node in self.nodes:
+            if node.group is not None and node.group not in group_set:
+                raise ValueError(f"node '{node.id}' references unknown group '{node.group}'")
+        for group in self.groups:
+            if group.parent is not None and group.parent not in group_set:
+                raise ValueError(f"group '{group.id}' references unknown parent '{group.parent}'")
+            if group.parent == group.id:
+                raise ValueError(f"group '{group.id}' cannot be its own parent")
+        parent_map = {group.id: group.parent for group in self.groups}
+        for group_id in group_ids:
+            seen = {group_id}
+            current = parent_map.get(group_id)
+            while current is not None:
+                if current in seen:
+                    raise ValueError("group parents must not form a cycle")
+                seen.add(current)
+                current = parent_map.get(current)
+        for edge in self.edges:
+            if edge.source not in node_set:
+                raise ValueError(f"edge source '{edge.source}' is not a node id")
+            if edge.target not in node_set:
+                raise ValueError(f"edge target '{edge.target}' is not a node id")
+        return self
+
+    def to_mermaid(self) -> str:
+        """Render a valid Mermaid flowchart from the structured diagram data."""
+        node_refs = {node.id: f"n{idx}" for idx, node in enumerate(self.nodes)}
+        group_refs = {group.id: f"g{idx}" for idx, group in enumerate(self.groups)}
+
+        groups_by_parent: dict[str | None, list[DiagramGroup]] = {}
+        for group in self.groups:
+            groups_by_parent.setdefault(group.parent, []).append(group)
+        nodes_by_group: dict[str | None, list[DiagramNode]] = {}
+        for node in self.nodes:
+            nodes_by_group.setdefault(node.group, []).append(node)
+
+        lines = [f"flowchart {self.direction}"]
+
+        def add_nodes(group_id: str | None, depth: int) -> None:
+            indent = "    " * depth
+            for node in nodes_by_group.get(group_id, []):
+                label = _mermaid_label(node.label)
+                ref = node_refs[node.id]
+                if node.shape == "database":
+                    lines.append(f'{indent}{ref}[("{label}")]')
+                elif node.shape == "decision":
+                    lines.append(f'{indent}{ref}{{"{label}"}}')
+                elif node.shape == "box":
+                    lines.append(f'{indent}{ref}["{label}"]')
+                else:
+                    lines.append(f'{indent}{ref}("{label}")')
+
+        def add_group(group: DiagramGroup, depth: int) -> None:
+            indent = "    " * depth
+            lines.append(
+                f'{indent}subgraph {group_refs[group.id]} '
+                f'["{_mermaid_label(group.label)}"]'
+            )
+            add_nodes(group.id, depth + 1)
+            for child in groups_by_parent.get(group.id, []):
+                add_group(child, depth + 1)
+            lines.append(f"{indent}end")
+
+        add_nodes(None, 1)
+        for root_group in groups_by_parent.get(None, []):
+            add_group(root_group, 1)
+
+        edge_operators = {
+            "arrow": "-->",
+            "line": "---",
+            "dotted": "-.->",
+            "thick": "==>",
+        }
+        for edge in self.edges:
+            operator = edge_operators[edge.style]
+            source_ref = node_refs[edge.source]
+            target_ref = node_refs[edge.target]
+            if edge.label:
+                label = _mermaid_edge_label(edge.label)
+                lines.append(f"    {source_ref} {operator}|{label}| {target_ref}")
+            else:
+                lines.append(f"    {source_ref} {operator} {target_ref}")
+        return "\n".join(lines) + "\n"
+
+
+def _mermaid_label(value: str) -> str:
+    escaped = (
+        value.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+    lines = [line.strip() for line in escaped.splitlines() if line.strip()]
+    return "<br/>".join(lines)
+
+
+def _mermaid_edge_label(value: str) -> str:
+    return _mermaid_label(value).replace("|", "/")
 
 
 class WebSearchInput(StrictModel):

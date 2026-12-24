@@ -15,7 +15,7 @@ dependencies = [
     "python-dotenv>=1.0.1",
     "deepagents>=0.7.49",
     "ddgs>=9.16.1",
-    "streamlit>=1.40.0",
+    "streamlit>=1.69.0",
     "plotly>=5.24.0"
 ]
 

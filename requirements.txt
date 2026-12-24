@@ -1,4 +1,5 @@
 pydantic
+langchain
 langchain-core
 langgraph
 langgraph-cli
@@ -8,7 +9,10 @@ langchain-anthropic
 langchain-openai
 langchain-text-splitters
 langchain-community
+deepagents
+ddgs
 fastembed
+pandas
 google-api-python-client
 google-auth-oauthlib
 python-dotenv
@@ -19,5 +23,5 @@ reportlab
 pillow
 matplotlib
 pymupdf
-streamlit
-plotly
+streamlit>=1.69.0
+plotly>=5.24.0

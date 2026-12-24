@@ -23,6 +23,8 @@ from .others.tools import OTHER_TOOLS, get_user_time_context
 from .utils.models import (
     build_chat_model,
     default_model_key,
+    get_model_option,
+    model_id_for,
     resolve_model_key,
 )
 
@@ -88,6 +90,10 @@ OFFICE_KEYWORDS = (
     "files", "chart", "diagram", "grafik", "read_document", "baca file", "laporan",
     "report", "resume", "cv", "surat", "image", "gambar", "foto", "photo",
     "picture", "upload", "unggah", "lampiran", "attachment", "outputs",
+    "architecture", "infra", "infrastructure", "topology", "flowchart",
+    "sequence diagram", "mermaid", "erd", "mindmap", "arsitektur",
+    "infrastruktur", "topologi", "alur", "aws", "gcp", "azure", "kubernetes",
+    "microservice", "workflow", "draw diagram", "gambar diagram",
 )
 OTHER_KEYWORDS = (
     "calculate", "calculator", "math", "hitung", "search", "web", "news",
@@ -212,9 +218,11 @@ JOB_PROMPT = """<job_rules>
 OFFICE_PROMPT = """<file_rules>
 - All user-uploaded and assistant-generated files are stored in the shared local `outputs/` folder and are available in every chat.
 - When the user mentions files, documents, images, or attachments without giving an exact filename, call `list_files` first.
-- Read a file with `read_document(file_path="outputs/<filename>")`. It supports PDF, images, DOCX, PPTX, XLSX, CSV, TXT, and Markdown.
+- Read a file with `read_document(file_path="outputs/<filename>")`. It supports PDF, images, DOCX, PPTX, XLSX, CSV, TXT, Markdown, and Mermaid.
 - Files attached to the current user message are listed in the message text; read them before answering questions about their content.
 - Never guess file contents. Base answers only on `read_document` results.
+- Diagram requests (architecture, infrastructure, cloud/network topology, data flow): call `create_diagram` with structured data — optional `groups` (VPCs, zones, tiers, clusters; nest with `parent`), `nodes` (concise labels; shape rounded/box/database/decision; optional group), and labeled `edges`. The tool generates valid Mermaid, renders the diagram directly in the chat, and saves `.mmd` plus README-ready `.md` in `outputs/`. Never claim a diagram was saved without calling the tool.
+- ASCII-only diagram requests: draw the ASCII diagram directly in your reply inside a fenced text block.
 </file_rules>"""
 
 
@@ -281,13 +289,24 @@ def _build_agent(model_key: str | None = None):
     )
 
 
+def _agent_cache_key(key: str) -> str:
+    option = get_model_option(key)
+    base_url = option.default_base_url or ""
+    if option.base_url_env:
+        configured = os.getenv(option.base_url_env, "").strip()
+        if configured:
+            base_url = configured
+    return f"{option.key}|{model_id_for(option)}|{base_url}"
+
+
 def get_agent(model_key: str | None = None):
-    """Return a cached agent for the requested model key."""
+    """Return a cached agent for the requested model key and resolved model ID."""
     key = resolve_model_key(model_key)
-    agent = _AGENT_CACHE.get(key)
+    cache_key = _agent_cache_key(key)
+    agent = _AGENT_CACHE.get(cache_key)
     if agent is None:
         agent = _build_agent(key)
-        _AGENT_CACHE[key] = agent
+        _AGENT_CACHE[cache_key] = agent
     return agent
 
 

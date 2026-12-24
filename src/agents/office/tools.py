@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import re
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -12,10 +13,14 @@ from agents.utils.media import (
 )
 from agents.utils.schemas import (
     CreateChartInput,
+    CreateDiagramInput,
     CreateDocxInput,
     CreateExcelInput,
     CreatePdfInput,
     CreatePptxInput,
+    DiagramEdge,
+    DiagramGroup,
+    DiagramNode,
     ReadDocumentInput,
 )
 
@@ -30,6 +35,7 @@ READABLE_SUFFIXES = {
     ".csv",
     ".txt",
     ".md",
+    ".mmd",
     *IMAGE_SUFFIXES,
 }
 FILE_KINDS = {
@@ -40,6 +46,7 @@ FILE_KINDS = {
     ".csv": "CSV",
     ".txt": "text",
     ".md": "Markdown",
+    ".mmd": "Mermaid diagram",
     ".png": "image",
     ".jpg": "image",
     ".jpeg": "image",
@@ -54,6 +61,11 @@ def _safe_out(filename: str, ext: str) -> Path:
     if not filename.lower().endswith(ext):
         filename += ext
     return OUTPUT_DIR / Path(filename).name
+
+
+def _code_fence(content: str) -> str:
+    longest = max((len(match) for match in re.findall(r"`+", content)), default=0)
+    return "`" * max(3, longest + 1)
 
 
 @lru_cache(maxsize=32)
@@ -185,7 +197,7 @@ def _pdf_page_blocks(path: Path, max_pages: int = 3) -> list[dict[str, str]] | N
 
 @tool(args_schema=ReadDocumentInput)
 def read_document(file_path: str) -> str | list[dict[str, str]]:
-    """Read text/tables from .docx, .pdf, .pptx, .xlsx, .csv, .txt, .md, or view an image file.
+    """Read text/tables from .docx, .pdf, .pptx, .xlsx, .csv, .txt, .md, .mmd, or view an image file.
 
     All user-uploaded and generated files live in the shared `outputs/` folder,
     for example `outputs/report.pdf` or `outputs/photo.png`.
@@ -419,6 +431,97 @@ def create_chart_or_diagram(
     return f"✅ Saved image to `{out.resolve()}`"
 
 
+@tool(args_schema=CreateDiagramInput, return_direct=True)
+def create_diagram(
+    filename: str,
+    title: str,
+    nodes: list[DiagramNode],
+    description: str = "",
+    direction: str = "LR",
+    groups: list[DiagramGroup] | None = None,
+    edges: list[DiagramEdge] | None = None,
+    ascii_preview: str = "",
+) -> str:
+    """Create an architecture/infrastructure/flow diagram rendered in the chat.
+
+    Pass structured data (never raw Mermaid): optional groups (VPCs, zones,
+    tiers, clusters; nest with `parent`), nodes (concise labels, shape
+    rounded/box/database/decision, optional group), and labeled edges. The tool
+    generates valid Mermaid source and saves:
+    - outputs/<name>.mmd (rendered directly in the app, with fullscreen + PNG)
+    - outputs/<name>.md (README-ready Markdown with a fenced mermaid block)
+    - outputs/<name>.diagram.json (diagram metadata)
+    `description` is an optional intro; `ascii_preview` adds an optional plain-text
+    diagram section to the Markdown export.
+    """
+    diagram = CreateDiagramInput(
+        filename=filename,
+        title=title,
+        description=description,
+        direction=direction,
+        groups=groups or [],
+        nodes=nodes,
+        edges=edges or [],
+        ascii_preview=ascii_preview,
+    )
+    base = Path(filename).name
+    if base.lower().endswith((".mmd", ".md")):
+        base = Path(base).stem
+    if not base or base in {".", ".."}:
+        raise ValueError("filename must not be empty")
+
+    out_mmd = _safe_out(f"{base}.mmd", ".mmd")
+    out_md = _safe_out(f"{base}.md", ".md")
+    out_meta = _safe_out(f"{base}.diagram.json", ".diagram.json")
+    out_mmd.parent.mkdir(parents=True, exist_ok=True)
+
+    source = diagram.to_mermaid()
+    diagram_type = "flowchart"
+    out_mmd.write_text(source, encoding="utf-8")
+
+    markdown_parts = [f"# {diagram.title}", ""]
+    if diagram.description:
+        markdown_parts.extend([diagram.description, ""])
+    fence = _code_fence(source)
+    markdown_parts.extend(
+        [f"{fence}mermaid", source.rstrip("\n"), fence, ""]
+    )
+    if diagram.ascii_preview:
+        ascii_fence = _code_fence(diagram.ascii_preview)
+        markdown_parts.extend(
+            [
+                "## ASCII preview",
+                "",
+                f"{ascii_fence}text",
+                diagram.ascii_preview,
+                ascii_fence,
+                "",
+            ]
+        )
+    out_md.write_text("\n".join(markdown_parts).rstrip() + "\n", encoding="utf-8")
+
+    metadata = {
+        "title": diagram.title,
+        "diagram_type": diagram_type,
+        "direction": diagram.direction,
+        "mermaid": source,
+        "source_file": out_mmd.name,
+        "markdown_file": out_md.name,
+    }
+    if diagram.description:
+        metadata["description"] = diagram.description
+    if diagram.ascii_preview:
+        metadata["ascii_preview"] = diagram.ascii_preview
+    out_meta.write_text(
+        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return (
+        f"✅ Saved {diagram_type} diagram to `{out_mmd.resolve()}` "
+        f"with README-ready Markdown at `{out_md.resolve()}`. "
+        "The diagram is displayed in the chat."
+    )
+
+
 OFFICE_TOOLS = [
     list_files,
     read_document,
@@ -427,4 +530,5 @@ OFFICE_TOOLS = [
     create_pdf,
     create_pptx,
     create_chart_or_diagram,
+    create_diagram,
 ]

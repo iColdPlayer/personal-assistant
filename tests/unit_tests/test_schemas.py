@@ -8,6 +8,7 @@ from agents.utils.schemas import (
     CalculatorInput,
     CheckInboxInput,
     CreateChartInput,
+    CreateDiagramInput,
     CreateDocxInput,
     ReadDocumentInput,
     ReadEmailInput,
@@ -115,6 +116,100 @@ def test_create_chart_validates_shape_and_finite_values() -> None:
             title="Sales",
             labels=["A"],
             values=[math.nan],
+        )
+
+
+def test_create_diagram_builds_mermaid_from_structured_graph() -> None:
+    model = CreateDiagramInput(
+        filename="architecture",
+        title="Web architecture",
+        description="Request flow",
+        direction="LR",
+        groups=[
+            {"id": "cloud", "label": "AWS Cloud"},
+            {"id": "vpc", "label": "Production VPC", "parent": "cloud"},
+        ],
+        nodes=[
+            {"id": "client", "label": "Client", "shape": "rounded"},
+            {"id": "alb", "label": "ALB", "group": "vpc", "shape": "box"},
+            {"id": "api", "label": "Payments API", "group": "vpc"},
+            {"id": "db", "label": "Orders DB", "group": "vpc", "shape": "database"},
+            {"id": "ok", "label": "Authorized?", "shape": "decision"},
+        ],
+        edges=[
+            {"source": "client", "target": "alb", "label": "HTTPS"},
+            {"source": "alb", "target": "api", "style": "thick"},
+            {"source": "api", "target": "db", "style": "dotted"},
+            {"source": "api", "target": "ok", "style": "line"},
+        ],
+        ascii_preview="Client -> ALB",
+    )
+    assert model.description == "Request flow"
+    assert model.ascii_preview == "Client -> ALB"
+    assert model.to_mermaid() == (
+        "flowchart LR\n"
+        '    n0("Client")\n'
+        '    n4{"Authorized?"}\n'
+        '    subgraph g0 ["AWS Cloud"]\n'
+        '        subgraph g1 ["Production VPC"]\n'
+        '            n1["ALB"]\n'
+        '            n2("Payments API")\n'
+        '            n3[("Orders DB")]\n'
+        "        end\n"
+        "    end\n"
+        "    n0 -->|HTTPS| n1\n"
+        "    n1 ==> n2\n"
+        "    n2 -.-> n3\n"
+        "    n2 --- n4\n"
+    )
+
+    escaped = CreateDiagramInput(
+        filename="escaped",
+        title="Escaped",
+        nodes=[{"id": "api", "label": 'API "quoted" & <edge>\nNext line'}],
+        edges=[{"source": "api", "target": "api", "label": "A|B"}],
+    )
+    rendered = escaped.to_mermaid()
+    assert (
+        'n0("API &quot;quoted&quot; &amp; &lt;edge&gt;<br/>Next line")'
+        in rendered
+    )
+    assert "n0 -->|A/B| n0" in rendered
+
+
+def test_create_diagram_rejects_invalid_references_and_unsafe_input() -> None:
+    valid_node = {"id": "api", "label": "API"}
+    for bad in (
+        {"nodes": []},
+        {"nodes": [valid_node, valid_node]},
+        {"nodes": [{"id": "api", "label": "API", "group": "missing"}]},
+        {"nodes": [valid_node], "edges": [{"source": "api", "target": "db"}]},
+        {"nodes": [valid_node], "groups": [{"id": "g", "label": "G", "parent": "x"}]},
+        {
+            "nodes": [valid_node],
+            "groups": [
+                {"id": "a", "label": "A", "parent": "b"},
+                {"id": "b", "label": "B", "parent": "a"},
+            ],
+        },
+        {"nodes": [valid_node], "groups": [{"id": "a", "label": "A", "parent": "a"}]},
+        {"nodes": [{"id": "api", "label": "API\x00"}]},
+        {"nodes": [valid_node], "direction": "XX"},
+        {"nodes": [valid_node], "unexpected": "value"},
+    ):
+        payload = {
+            "filename": "diagram",
+            "title": "Diagram",
+            **bad,
+        }
+        with pytest.raises(ValidationError):
+            CreateDiagramInput.model_validate(payload)
+
+    with pytest.raises(ValidationError):
+        CreateDiagramInput(
+            filename="../evil",
+            title="Bad",
+            nodes=[valid_node],
         )
 
 
