@@ -487,6 +487,114 @@ class CreateChartInput(StrictModel):
         return self
 
 
+class DiagramColumn(StrictModel):
+    name: str = Field(
+        min_length=1,
+        max_length=128,
+        description="Column name, e.g. 'id' or 'customer_id'.",
+    )
+    data_type: str = Field(
+        min_length=1,
+        max_length=64,
+        description="Column data type, e.g. 'int', 'varchar(255)', 'uuid'.",
+    )
+    key: Literal["PK", "FK", "UK"] | None = Field(
+        default=None,
+        description="Optional key marker: PK (primary key), FK (foreign key), or UK (unique key).",
+    )
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return _validate_text(value, max_length=128, field_name="column name")
+
+    @field_validator("data_type")
+    @classmethod
+    def validate_data_type(cls, value: str) -> str:
+        return _validate_text(value, max_length=64, field_name="data_type")
+
+
+class DiagramTable(StrictModel):
+    name: str = Field(
+        min_length=1,
+        max_length=128,
+        description="Table/entity name, e.g. 'customers' or 'orders'.",
+    )
+    columns: list[DiagramColumn] = Field(
+        min_length=1,
+        max_length=100,
+        description="Columns/attributes with name, data_type, and optional key (PK/FK/UK).",
+    )
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return _validate_text(value, max_length=128, field_name="table name")
+
+    @field_validator("columns")
+    @classmethod
+    def validate_columns(cls, value: list[DiagramColumn]) -> list[DiagramColumn]:
+        names = [column.name for column in value]
+        if len(set(names)) != len(names):
+            raise ValueError("column names must be unique within a table")
+        return value
+
+
+class DiagramRelation(StrictModel):
+    from_table: str = Field(
+        min_length=1,
+        max_length=128,
+        description="Table on the left/source side of the relationship.",
+    )
+    to_table: str = Field(
+        min_length=1,
+        max_length=128,
+        description="Table on the right/target side of the relationship.",
+    )
+    cardinality: Literal[
+        "||--||",
+        "||--o{",
+        "||--o|",
+        "||--|{",
+        "}o--||",
+        "}o--o{",
+        "}o--o|",
+        "}o--|{",
+        "}|--||",
+        "}|--o{",
+        "}|--o|",
+        "}|--|{",
+    ] = Field(
+        default="||--o{",
+        description="Mermaid ER cardinality, e.g. '||--o{' (one-to-many) or '||--||' (one-to-one).",
+    )
+    label: str = Field(
+        default="",
+        max_length=120,
+        description="Optional relationship label, e.g. 'places' or 'belongs to'.",
+    )
+
+    @field_validator("from_table", "to_table")
+    @classmethod
+    def validate_table_ref(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("relation table reference must not be empty")
+        if len(cleaned) > 128:
+            raise ValueError("relation table reference must be at most 128 characters")
+        return _reject_control_chars(cleaned)
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            return ""
+        if len(cleaned) > 120:
+            raise ValueError("label must be at most 120 characters")
+        return _reject_body_control_chars(cleaned)
+
+
 class CreateDiagramInput(StrictModel):
     filename: str = Field(
         min_length=1,
@@ -497,6 +605,10 @@ class CreateDiagramInput(StrictModel):
         min_length=1,
         max_length=300,
         description="Human-readable diagram title.",
+    )
+    diagram_type: Literal["flowchart", "flow", "architecture", "infrastructure", "erd"] = Field(
+        default="flowchart",
+        description="Diagram kind: flowchart/flow, architecture, infrastructure, or erd (database entity relationship diagram).",
     )
     description: str = Field(
         default="",
@@ -513,14 +625,24 @@ class CreateDiagramInput(StrictModel):
         description="Optional visual groups (VPCs, clusters, zones, tiers). Groups can be nested via parent.",
     )
     nodes: list[DiagramNode] = Field(
-        min_length=1,
+        default_factory=list,
         max_length=80,
-        description="Diagram components/services/datastores. Use concise labels and assign a group when relevant.",
+        description="Diagram components/services/datastores. Required for non-ERD diagrams.",
     )
     edges: list[DiagramEdge] = Field(
         default_factory=list,
         max_length=160,
         description="Connections/arrows between node ids, with optional short labels.",
+    )
+    tables: list[DiagramTable] = Field(
+        default_factory=list,
+        max_length=50,
+        description="ERD database tables/entities. Required when diagram_type='erd'.",
+    )
+    relations: list[DiagramRelation] = Field(
+        default_factory=list,
+        max_length=160,
+        description="ERD relationships between tables (from_table, to_table, cardinality, label).",
     )
     ascii_preview: str = Field(
         default="",
@@ -556,6 +678,11 @@ class CreateDiagramInput(StrictModel):
 
     @model_validator(mode="after")
     def validate_references(self):
+        if self.diagram_type == "erd":
+            if not self.tables:
+                raise ValueError("tables must not be empty for an ERD diagram")
+        elif not self.nodes:
+            raise ValueError("nodes must not be empty")
         node_ids = [node.id for node in self.nodes]
         if len(set(node_ids)) != len(node_ids):
             raise ValueError("node ids must be unique")
@@ -586,10 +713,25 @@ class CreateDiagramInput(StrictModel):
                 raise ValueError(f"edge source '{edge.source}' is not a node id")
             if edge.target not in node_set:
                 raise ValueError(f"edge target '{edge.target}' is not a node id")
+        table_names = [table.name for table in self.tables]
+        if len(set(table_names)) != len(table_names):
+            raise ValueError("table names must be unique")
+        table_set = set(table_names)
+        for relation in self.relations:
+            if relation.from_table not in table_set:
+                raise ValueError(
+                    f"relation from_table '{relation.from_table}' is not a table name"
+                )
+            if relation.to_table not in table_set:
+                raise ValueError(
+                    f"relation to_table '{relation.to_table}' is not a table name"
+                )
         return self
 
     def to_mermaid(self) -> str:
-        """Render a valid Mermaid flowchart from the structured diagram data."""
+        """Render Mermaid source from the structured diagram data."""
+        if self.diagram_type == "erd":
+            return self._to_mermaid_erd()
         node_refs = {node.id: f"n{idx}" for idx, node in enumerate(self.nodes)}
         group_refs = {group.id: f"g{idx}" for idx, group in enumerate(self.groups)}
 
@@ -647,6 +789,46 @@ class CreateDiagramInput(StrictModel):
             else:
                 lines.append(f"    {source_ref} {operator} {target_ref}")
         return "\n".join(lines) + "\n"
+
+    def _to_mermaid_erd(self) -> str:
+        refs = {
+            table.name: _mermaid_identifier(table.name)
+            for table in self.tables
+        }
+        lines = ["erDiagram"]
+        for table in self.tables:
+            lines.append(f"    {refs[table.name]} {{")
+            for column in table.columns:
+                parts = [
+                    _mermaid_identifier(column.data_type),
+                    _mermaid_identifier(column.name),
+                ]
+                if column.key:
+                    parts.append(column.key)
+                lines.append(f"        {' '.join(parts)}")
+            lines.append("    }")
+        for relation in self.relations:
+            label = _mermaid_erd_label(relation.label) or "relates to"
+            lines.append(
+                f"    {refs[relation.from_table]} {relation.cardinality} "
+                f"{refs[relation.to_table]} : {label}"
+            )
+        return "\n".join(lines) + "\n"
+
+
+def _mermaid_identifier(value: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_()\[\]-]+", "_", value.strip())
+    cleaned = cleaned.strip("_") or "item"
+    if not re.match(r"[A-Za-z_]", cleaned[0]):
+        cleaned = f"_{cleaned}"
+    return cleaned
+
+
+def _mermaid_erd_label(value: str) -> str:
+    if not value:
+        return ""
+    cleaned = " ".join(value.replace('"', "'").split())
+    return cleaned[:120]
 
 
 def _mermaid_label(value: str) -> str:

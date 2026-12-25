@@ -1,4 +1,4 @@
-# AI Personal Assistance
+# AI Personal Assistant
 
 ## Current features
 - [x] Modern local Streamlit chat UI (`app.py`)
@@ -6,6 +6,9 @@
   - Multi-file chat input with attachment chips and clickable file previews
   - Interactive Plotly charts, Mermaid architecture/infrastructure diagrams, document previews, and file downloads
   - Per-chat model selector with missing-key guidance
+  - Per-answer action row: thumbs feedback (saved into chat history), copy to clipboard, and one-click regenerate of the latest reply
+  - Quote-reply by mouse selection: highlight any words in an answer, click the floating "❝ Reply" pill, and ask a follow-up about exactly that text
+  - Message timestamps with a model · time caption under each answer
 - [x] Multi-provider model switching: Google Gemini, Anthropic Claude, NVIDIA Nemotron, DeepSeek, and Groq
 - [x] Shared local file workspace in `outputs/`
   - Upload images, PDFs, DOCX, PPTX, XLSX, CSV, TXT, and Markdown (up to 25 MB each)
@@ -27,7 +30,13 @@
 - [ ] Coding agents
 
 ## Recent additions & fixes
-- Built and polished the local Streamlit chat UI with theme styling, responsive message layout, chat history, and file previews.
+- Soft Oat & Emerald Mint UI theme overhaul (sidebar, topbar, chat messages, composer, message actions, brand FocusAgent).
+- Sidebar: collapsible SESSION FILES expander with Uploaded vs Created by Agent groups, file cards with extension badges and click-to-preview, divider, + New Session ⌘K alignment.
+- Sidebar footer showing actual live working directory (`Path.cwd()`) instead of hardcoded `./app`.
+- Quote/reply strip attached above the chat input, unified with the composer shell, with inset quote pill and cancel X.
+- Composer send button changed to a compact square arrow-only button (removed "Send" text).
+- Model picker moved to top-right topbar pill ("Agent · Build Mode").
+- Mermaid diagram pipeline: database ERD support (`diagram_type="erd"`, tables/columns with PK/FK/UK keys, relations with cardinality/labels) in `CreateDiagramInput`/`to_mermaid`/`create_diagram`; new interactive Mermaid viewer with pan/zoom, Reset View, Download SVG, and 2x PNG export styled in the app palette; `.diagram.json` and `.chart.json` sidecars now listed under SESSION FILES -> Created by Agent and open interactively when clicked.
 - Added multi-file uploads saved into `outputs/` with filename sanitization, duplicate-name handling, and a 25 MB limit.
 - Added cross-chat file tools: `list_files` and expanded `read_document` for images, PPTX, CSV, TXT, Markdown, DOCX tables, and scanned PDFs.
 - Added multimodal file handling so uploaded images and file paths are passed to the selected model.
@@ -36,6 +45,9 @@
 - Added generated chart metadata so PNG chart artifacts open as interactive Plotly charts.
 - Added Mermaid diagram generation (`create_diagram`): architecture/infrastructure diagrams render directly in the chat from structured nodes/groups/edges, and are saved as `.mmd` with fullscreen/PNG viewer support, a README-ready `.md`, and optional ASCII preview. Requires Streamlit 1.69+.
 - Added unit tests for uploads, file tools, diagram generation, model configuration, model switching, chat titles, chart artifacts, Gmail recovery, and Streamlit flows.
+- Added the per-answer action row below every assistant reply: thumbs feedback persisted to chat history, clipboard copy, and regenerate for the latest answer, with a model · time caption.
+- Added selection-based quote replies via a custom Streamlit component v2 popup: select words in any answer, click the floating "Reply" pill, and the quote attaches to your next message as a quote card in history and as explicit quoted context for the model.
+- Added message timestamps (`ts`) on user and assistant messages, accessible alt text for generated images, and unit tests for message actions, quote follow-ups, feedback persistence, timestamps, and the quote popup component (`tests/unit_tests/test_chat_actions.py`).
 - Added Docker image build with `.dockerignore`, container health check, non-root runtime user, and persistent `outputs/` volume.
 - Added GitHub Actions workflow for unit tests and Docker image build/publish to GitHub Container Registry.
 - Added MIT License.

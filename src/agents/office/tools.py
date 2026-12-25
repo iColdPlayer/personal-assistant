@@ -21,6 +21,8 @@ from agents.utils.schemas import (
     DiagramEdge,
     DiagramGroup,
     DiagramNode,
+    DiagramRelation,
+    DiagramTable,
     ReadDocumentInput,
 )
 
@@ -435,20 +437,26 @@ def create_chart_or_diagram(
 def create_diagram(
     filename: str,
     title: str,
-    nodes: list[DiagramNode],
+    nodes: list[DiagramNode] | None = None,
     description: str = "",
     direction: str = "LR",
     groups: list[DiagramGroup] | None = None,
     edges: list[DiagramEdge] | None = None,
     ascii_preview: str = "",
+    diagram_type: str = "flowchart",
+    tables: list[DiagramTable] | None = None,
+    relations: list[DiagramRelation] | None = None,
 ) -> str:
-    """Create an architecture/infrastructure/flow diagram rendered in the chat.
+    """Create a flowchart, architecture, infrastructure, or ERD diagram.
 
-    Pass structured data (never raw Mermaid): optional groups (VPCs, zones,
-    tiers, clusters; nest with `parent`), nodes (concise labels, shape
-    rounded/box/database/decision, optional group), and labeled edges. The tool
-    generates valid Mermaid source and saves:
-    - outputs/<name>.mmd (rendered directly in the app, with fullscreen + PNG)
+    Pass structured data (never raw Mermaid). For flow/architecture diagrams:
+    optional groups (VPCs, zones, tiers, clusters; nest with `parent`), nodes
+    (concise labels, shape rounded/box/database/decision, optional group), and
+    labeled edges. For database ERDs set `diagram_type="erd"`, pass `tables`
+    (name + columns with name/data_type/key PK/FK/UK) and `relations`
+    (from_table, to_table, cardinality like ||--o{, label). The tool generates
+    valid Mermaid source and saves:
+    - outputs/<name>.mmd (rendered directly in the app with pan/zoom + SVG/PNG)
     - outputs/<name>.md (README-ready Markdown with a fenced mermaid block)
     - outputs/<name>.diagram.json (diagram metadata)
     `description` is an optional intro; `ascii_preview` adds an optional plain-text
@@ -457,11 +465,14 @@ def create_diagram(
     diagram = CreateDiagramInput(
         filename=filename,
         title=title,
+        diagram_type=diagram_type,
         description=description,
         direction=direction,
         groups=groups or [],
-        nodes=nodes,
+        nodes=nodes or [],
         edges=edges or [],
+        tables=tables or [],
+        relations=relations or [],
         ascii_preview=ascii_preview,
     )
     base = Path(filename).name
@@ -476,7 +487,7 @@ def create_diagram(
     out_mmd.parent.mkdir(parents=True, exist_ok=True)
 
     source = diagram.to_mermaid()
-    diagram_type = "flowchart"
+    diagram_type = diagram.diagram_type
     out_mmd.write_text(source, encoding="utf-8")
 
     markdown_parts = [f"# {diagram.title}", ""]

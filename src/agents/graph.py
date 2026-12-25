@@ -222,6 +222,7 @@ OFFICE_PROMPT = """<file_rules>
 - Files attached to the current user message are listed in the message text; read them before answering questions about their content.
 - Never guess file contents. Base answers only on `read_document` results.
 - Diagram requests (architecture, infrastructure, cloud/network topology, data flow): call `create_diagram` with structured data — optional `groups` (VPCs, zones, tiers, clusters; nest with `parent`), `nodes` (concise labels; shape rounded/box/database/decision; optional group), and labeled `edges`. The tool generates valid Mermaid, renders the diagram directly in the chat, and saves `.mmd` plus README-ready `.md` in `outputs/`. Never claim a diagram was saved without calling the tool.
+- Database ERD requests: call `create_diagram` with `diagram_type="erd"`, `tables` (name plus columns with `name`, `data_type`, optional `key` PK/FK/UK), and `relations` (`from_table`, `to_table`, `cardinality` like `||--o{` or `||--||`, optional `label`). It generates a Mermaid `erDiagram` and the same `.mmd`, `.md`, and `.diagram.json` outputs.
 - ASCII-only diagram requests: draw the ASCII diagram directly in your reply inside a fenced text block.
 </file_rules>"""
 

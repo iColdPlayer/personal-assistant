@@ -17,8 +17,8 @@ def test_streamlit_app_boots_without_calling_agent(monkeypatch, tmp_path) -> Non
     app.run()
 
     assert not app.exception
-    assert any("Personal Assistant" in item.value for item in app.markdown)
-    assert any(button.label == "New chat" for button in app.sidebar.button)
+    assert any("iColdPlayer" in item.value for item in app.markdown)
+    assert any(button.label == "New Session" for button in app.sidebar.button)
 
     chat_input = app.chat_input[0]
     assert chat_input.proto.accept_file == ChatInputProto.MULTIPLE
@@ -81,7 +81,7 @@ def test_streamlit_app_switches_between_chats_and_opens_new_chat(
     app.button(key="new_chat").click().run()
     assert not app.exception
     saved = json.loads(chats_file.read_text(encoding="utf-8"))
-    assert len(saved) == 3
+    assert len(saved) == 2, "Ephemeral new chats persist only after the first message"
     assert any("How can I help you today?" in item.value for item in app.markdown)
     assert not any("Reply from second chat" in item.value for item in app.markdown)
 
@@ -156,6 +156,34 @@ def test_streamlit_app_switches_model_per_chat_and_saves_selection(
     assert any("Claude replied." in item.value for item in app.markdown)
     saved = json.loads(chats_file.read_text(encoding="utf-8"))
     assert saved[0]["messages"][-1]["model"] == "claude"
+
+
+def test_streamlit_app_scrolls_to_latest_message_after_send(
+    monkeypatch, tmp_path
+) -> None:
+    import agents.graph as graph_module
+
+    class FakeGraph:
+        def invoke(self, payload):
+            return {"messages": [*payload["messages"], AIMessage(content="Reply.")]}
+
+    monkeypatch.setattr(graph_module, "get_agent", lambda model_key=None: FakeGraph())
+    monkeypatch.setenv("CHAT_HISTORY_FILE", str(tmp_path / ".chat_sessions.json"))
+
+    app = AppTest.from_file(APP_FILE, default_timeout=30)
+    app.run()
+    assert not any("stChatMessage" in item.value for item in app.html)
+
+    app.chat_input[0].set_value("Scroll to me").run()
+
+    assert not app.exception
+    scroll_scripts = [item for item in app.html if "getBoundingClientRect" in item.value]
+    assert scroll_scripts, "Sending a chat message must emit the auto-scroll script"
+    assert scroll_scripts[-1].proto.unsafe_allow_javascript is True
+    assert "stMain" in scroll_scripts[-1].value
+    assert "MutationObserver" not in scroll_scripts[-1].value
+    assert "data-token" in scroll_scripts[-1].value
+    assert any("Reply." in item.value for item in app.markdown)
 
 
 def test_streamlit_app_streams_and_saves_agent_activity(
@@ -241,7 +269,11 @@ def test_streamlit_app_previews_mermaid_diagram_artifacts(
                         {
                             "role": "assistant",
                             "content": f"Saved diagram to outputs/{name}.mmd",
-                            "artifacts": [f"{name}.mmd", f"{name}.md"],
+                            "artifacts": [
+                                f"{name}.mmd",
+                                f"{name}.md",
+                                f"{name}.diagram.json",
+                            ],
                         },
                     ],
                 }
@@ -255,20 +287,20 @@ def test_streamlit_app_previews_mermaid_diagram_artifacts(
         app.run()
 
         assert not app.exception
-        assert any(
-            "flowchart" in item.value and "Client" in item.value
-            for item in app.markdown
-        )
-        assert any("Test architecture diagram" in item.value for item in app.markdown)
-        assert any("Rendered inline in chat" in item.value for item in app.caption)
+        iframes = app.get("iframe")
+        assert iframes, "Diagram must render inline in chat"
+        srcdoc = iframes[0].proto.srcdoc
+        assert "flowchart LR" in srcdoc and "Client" in srcdoc
+        assert "Test architecture diagram" in srcdoc
+        assert "Rendered inline in chat" in srcdoc
+        assert "Test architecture diagram" in iframes[0].proto.alt
+        assert "Download SVG" in srcdoc and "Download PNG" in srcdoc
         assert not any(
             name in expander.label for expander in app.expander
         ), "Diagram preview must render inline, not inside a collapsed file card"
-        download_labels = {
-            button.label for button in app.get("download_button")
-        }
-        assert f"Download {name}.mmd" in download_labels
-        assert f"Download {name}.md" not in download_labels
+        assert not any(
+            f"{name}.md" in item.value for item in app.main.markdown
+        ), "Companion markdown must not be rendered separately"
     finally:
         mmd_path.unlink(missing_ok=True)
         md_path.unlink(missing_ok=True)
@@ -309,3 +341,161 @@ def test_streamlit_app_uploads_file_into_outputs_and_shares_path_with_agent(
         assert any(button.label == upload_name for button in app.button)
     finally:
         saved_path.unlink(missing_ok=True)
+
+
+def test_streamlit_app_deletes_file_without_deleting_chat(
+    monkeypatch, tmp_path
+) -> None:
+    import agents.graph as graph_module
+
+    class FakeGraph:
+        def invoke(self, payload):
+            return {
+                "messages": [
+                    *payload["messages"],
+                    AIMessage(content="Done."),
+                ]
+            }
+
+    monkeypatch.setattr(graph_module, "get_agent", lambda model_key=None: FakeGraph())
+
+    file_name = f"pytest_delete_{uuid.uuid4().hex}.txt"
+    file_path = OUTPUT_DIR / file_name
+    file_path.write_text("temporary file content", encoding="utf-8")
+
+    chats_file = tmp_path / ".chat_sessions.json"
+    chats_file.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "file-chat",
+                    "title": "File chat",
+                    "model": "gemini",
+                    "messages": [
+                        {"role": "user", "content": "Create a file"},
+                        {
+                            "role": "assistant",
+                            "content": "Here is your file.",
+                            "artifacts": [file_name],
+                        },
+                    ],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CHAT_HISTORY_FILE", str(chats_file))
+
+    try:
+        app = AppTest.from_file(APP_FILE, default_timeout=30)
+        app.run()
+        assert not app.exception
+
+        # File appears in the sidebar file list
+        assert any(
+            f'data-file="{file_name}"' in item.value
+            and 'data-sidebar-file-action="delete"' in item.value
+            for item in app.sidebar.markdown
+        ), "File should appear in sidebar"
+
+        # Delete the file the same way the sidebar card action does.
+        from agents.utils.artifacts import delete_artifact
+
+        delete_artifact(file_path)
+        app.run()
+        assert not app.exception
+
+        # File is deleted from disk
+        assert not file_path.exists(), "File should be deleted from outputs/"
+
+        # Chat history is preserved: chat still exists with all messages intact
+        saved = json.loads(chats_file.read_text(encoding="utf-8"))
+        assert len(saved) == 1, "Chat should still exist after file deletion"
+        assert saved[0]["id"] == "file-chat"
+        assert len(saved[0]["messages"]) == 2
+        assert saved[0]["messages"][-1]["artifacts"] == [file_name]
+
+        # File no longer appears in the sidebar
+        assert not any(
+            f'data-file="{file_name}"' in item.value
+            for item in app.sidebar.markdown
+        ), "Deleted file should not appear in sidebar"
+    finally:
+        file_path.unlink(missing_ok=True)
+
+
+def test_streamlit_app_deletes_png_file_and_chart_sidecar(
+    monkeypatch, tmp_path
+) -> None:
+    import agents.graph as graph_module
+
+    class FakeGraph:
+        def invoke(self, payload):
+            return {
+                "messages": [
+                    *payload["messages"],
+                    AIMessage(content="Done."),
+                ]
+            }
+
+    monkeypatch.setattr(graph_module, "get_agent", lambda model_key=None: FakeGraph())
+
+    file_name = f"pytest_chart_{uuid.uuid4().hex}.png"
+    file_path = OUTPUT_DIR / file_name
+    sidecar_path = OUTPUT_DIR / f"{Path(file_name).stem}.chart.json"
+    file_path.write_bytes(b"\x89PNG\r\n\x1a\n")
+    sidecar_path.write_text(
+        json.dumps({"chart_type": "bar", "title": "Test"}),
+        encoding="utf-8",
+    )
+
+    chats_file = tmp_path / ".chat_sessions.json"
+    chats_file.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "chart-chat",
+                    "title": "Chart chat",
+                    "model": "gemini",
+                    "messages": [
+                        {"role": "user", "content": "Make a chart"},
+                        {
+                            "role": "assistant",
+                            "content": "Here is your chart.",
+                            "artifacts": [file_name],
+                        },
+                    ],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CHAT_HISTORY_FILE", str(chats_file))
+
+    try:
+        app = AppTest.from_file(APP_FILE, default_timeout=30)
+        app.run()
+        assert not app.exception
+
+        assert any(
+            f'data-file="{file_name}"' in item.value
+            for item in app.sidebar.markdown
+        ), "PNG file should appear in sidebar"
+
+        from agents.utils.artifacts import delete_artifact
+
+        delete_artifact(file_path)
+        app.run()
+        assert not app.exception
+
+        # Both the PNG and its chart sidecar are deleted
+        assert not file_path.exists(), "PNG should be deleted from outputs/"
+        assert not sidecar_path.exists(), "Chart sidecar should be deleted too"
+
+        # Chat history is preserved
+        saved = json.loads(chats_file.read_text(encoding="utf-8"))
+        assert len(saved) == 1, "Chat should still exist after file deletion"
+        assert saved[0]["id"] == "chart-chat"
+    finally:
+        file_path.unlink(missing_ok=True)
+        sidecar_path.unlink(missing_ok=True)

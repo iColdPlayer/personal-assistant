@@ -1,0 +1,1762 @@
+/* ==========================================================================
+   FocusAgent — "Soft Oat & Emerald Mint" theme
+   Matches the reference mockup: warm oat sidebar, emerald accents,
+   topbar with chat title + model pill, icon action bars, rounded composer.
+   ========================================================================== */
+:root {
+  --bg-main: #F6F7F4;
+  --bg-sidebar: #EFECE6;
+  --bg-surface: #FFFFFF;
+  --bg-bubble: #EAECE8;
+  --border-subtle: #E0E4DF;
+  --border-strong: #D5DBD5;
+  --text-primary: #19211E;
+  --text-secondary: #5B6963;
+  --text-muted: #737E78;
+  --emerald-deep: #009966;
+  --emerald-hover: #008558;
+  --emerald-mid: #52D19C;
+  --emerald-light: #99ECC5;
+  --emerald-pale: #D9F2E5;
+  --emerald-pale-border: #B7E7CF;
+  --emerald-text: #0C7A50;
+
+  --composer-border: #D5DDD8;
+  --quote-border: #9CA8A2;
+  --code-bg: #E8ECE8;
+  --code-border: #DCE2DD;
+  --btn-border: #007A52;
+  --reply-bg: #F2F4F1;
+  --hover-soft: rgba(25, 33, 30, 0.045);
+  --hover-strong: rgba(25, 33, 30, 0.07);
+  --accent-soft: rgba(153, 236, 197, 0.35);
+  --selection-bg: rgba(0, 153, 102, 0.22);
+  --sidebar-w: 260px;
+  --topbar-h: 54px;
+}
+
+[data-testid="stAppViewContainer"]:has(
+  [data-testid="stSidebar"]:not([data-collapsed="true"])
+) {
+  --app-sidebar-w: var(--sidebar-w);
+}
+
+/* Global typography (children inherit; material icon spans keep their font) */
+html, body,
+[data-testid="stAppViewContainer"],
+[data-testid="stSidebar"],
+[data-testid="stMain"],
+[data-testid="stChatMessage"],
+[data-testid="stMarkdownContainer"],
+[data-testid="stBottom"],
+input, textarea, button, select {
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif !important;
+}
+pre, pre *, code, code * {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+}
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"] {
+  background: var(--bg-main) !important;
+}
+::selection { background: var(--selection-bg); color: var(--text-primary); }
+
+/* Clean up Streamlit chrome */
+[data-testid="stToolbarActions"],
+[data-testid="stToolbar"],
+[data-testid="stAppDeployButton"],
+[data-testid="stMainMenu"],
+[data-testid="stDecoration"],
+#MainMenu,
+footer { display: none !important; }
+
+/* Topbar strip across the main area */
+[data-testid="stHeader"] {
+  position: fixed !important;
+  top: 0 !important;
+  left: var(--app-sidebar-w, 0px) !important;
+  right: 0 !important;
+  height: var(--topbar-h) !important;
+  min-height: var(--topbar-h) !important;
+  background: var(--bg-main) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  z-index: 900 !important;
+}
+[data-testid="stHeader"] > div { background: transparent !important; }
+
+/* Keep the expand button when the sidebar is collapsed */
+[data-testid="stExpandSidebarButton"] {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  color: var(--text-secondary) !important;
+}
+[data-testid="stExpandSidebarButton"]:hover {
+  color: var(--emerald-deep) !important;
+  background: var(--accent-soft) !important;
+}
+
+/* Main column: 720px content with 24px gutters */
+[data-testid="stMainBlockContainer"] {
+  max-width: 768px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding: 86px 24px 150px !important;
+}
+[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] { gap: 0 !important; }
+[data-testid="stMarkdownContainer"]:has(> .brand),
+[data-testid="stMarkdownContainer"]:has(> .sidebar-label),
+[data-testid="stMarkdownContainer"]:has(> .sidebar-footer),
+[data-testid="stMarkdownContainer"]:has(> .hero-wrap),
+[data-testid="stMarkdownContainer"]:has(> .chat-header),
+[data-testid="stMarkdownContainer"]:has(> .composer-note),
+[data-testid="stMarkdownContainer"]:has(> .tool-row),
+[data-testid="stMarkdownContainer"]:has(> .activity-list),
+[data-testid="stMarkdownContainer"]:has(> .agent-header),
+[data-testid="stMarkdownContainer"]:has(> .quote-in-bubble) {
+  margin-bottom: 0 !important;
+}
+[data-testid="stElementContainer"]:has(.chat-header) {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+/* --------------------------------------------------------------------------
+   Sidebar
+   -------------------------------------------------------------------------- */
+[data-testid="stSidebar"] {
+  width: var(--sidebar-w) !important;
+  min-width: var(--sidebar-w) !important;
+  background: var(--bg-sidebar) !important;
+  border-right: 1px solid var(--border-subtle) !important;
+}
+[data-testid="stSidebar"] [data-testid="stSidebarContent"],
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+  background: var(--bg-sidebar) !important;
+}
+[data-testid="stSidebar"][data-collapsed="true"] {
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  border-right: 0 !important;
+  overflow: hidden !important;
+}
+[data-testid="stSidebarContent"] { padding: 0 !important; }
+[data-testid="stSidebarHeader"],
+[data-testid="stSidebarCollapseButton"] { display: none !important; }
+section[data-testid="stSidebar"] > div:first-child,
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+    padding: 0 !important;
+    scrollbar-gutter: auto !important;
+}
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+    padding: 12px 16px 18px 16px !important;
+    height: 100% !important;
+}
+[data-testid="stSidebarUserContent"] > div { height: 100% !important; }
+[data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] {
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+[data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] > *:has(.sidebar-footer) {
+  margin-top: auto !important;
+}
+
+/* Brand row: green dot + name + Ready pill */
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px;
+  margin: 0;
+}
+.brand-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+.brand-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--emerald-deep);
+  display: inline-block;
+  margin-right: 8px;
+  flex: 0 0 7px;
+}
+.brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-pill {
+  font-size: 12px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: var(--emerald-pale);
+  color: var(--emerald-text);
+  border: 1px solid var(--emerald-pale-border);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sidebar-label {
+  font-size: 10.5px !important;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: #6C7772;
+  margin: 10px 0 4px 6px !important;
+  padding: 0;
+}
+.sidebar-footer {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  padding: 14px 2px 0;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sidebar-workspace {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-connected {
+  color: var(--emerald-text);
+  font-weight: 600;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.sidebar-empty {
+  display: none !important;
+}
+.sidebar-divider {
+  border-top: 1px solid #DFDCD4;
+  padding: 0;
+  margin: 10px 0 8px 0 !important;
+  height: 0;
+}
+[class*="st-key-sidebar_file_actions"] {
+  position: absolute !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: none !important;
+}
+
+/* SESSION FILES collapsible section */
+[data-testid="stSidebar"] .st-key-session_files { margin: 0 !important; }
+[data-testid="stSidebar"] .st-key-session_files details {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+[data-testid="stSidebar"] .st-key-session_files summary {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 5px !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  min-height: 18px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: #5B6963 !important;
+  cursor: pointer !important;
+  list-style: none !important;
+}
+[data-testid="stSidebar"] .st-key-session_files summary::-webkit-details-marker { display: none !important; }
+[data-testid="stSidebar"] .st-key-session_files summary:hover { background: transparent !important; }
+[data-testid="stSidebar"] .st-key-session_files summary::before {
+  content: "▼";
+  display: inline-block;
+  font-size: 8px;
+  line-height: 1;
+  color: #5B6963;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+[data-testid="stSidebar"] .st-key-session_files details:not([open]) summary::before {
+  transform: rotate(-90deg);
+}
+[data-testid="stSidebar"] .st-key-session_files summary p {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: #5B6963 !important;
+  margin: 0 !important;
+}
+[data-testid="stSidebar"] .st-key-session_files summary [data-testid="stExpanderToggleIcon"],
+[data-testid="stSidebar"] .st-key-session_files summary [data-testid="stIconMaterial"] {
+  display: none !important;
+}
+[data-testid="stSidebar"] .st-key-session_files summary::after {
+  content: attr(data-count);
+  margin-left: auto;
+  flex-shrink: 0;
+  background: #E2DFD7;
+  color: #19211E;
+  border-radius: 99px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+[data-testid="stSidebar"] .st-key-session_files details[open] summary { margin-bottom: 8px !important; }
+[data-testid="stSidebar"] .st-key-session_files [data-testid="stExpanderDetails"] {
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+[data-testid="stSidebar"] .st-key-session_files [data-testid="stVerticalBlock"] {
+  gap: 4px !important;
+}
+.session-files-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 2px 4px 2px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #6E7A74;
+}
+.session-files-count {
+  color: #6E7A74;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+[data-testid="stSidebar"] .st-key-session_files .sidebar-empty {
+  display: none !important;
+}
+.session-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+.session-file-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 3px 8px;
+  margin: 0;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-sizing: border-box;
+}
+.session-file-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 16px;
+  cursor: pointer;
+}
+.session-file-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 28px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #E7EEEB;
+  border: 1px solid #D5DDD8;
+  color: #3B4741;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+.session-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: #55625C;
+}
+.session-file-card:hover {
+  background: #F2F3F0 !important;
+  border-radius: 6px !important;
+}
+.session-file-card:hover .session-file-name {
+  color: #19211E;
+}
+.session-file-delete {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: #8A978E;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+.session-file-card:hover .session-file-delete {
+  opacity: 1;
+  visibility: visible;
+}
+.session-file-delete:hover {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+/* New Session button */
+section[data-testid="stSidebar"] .st-key-new_chat button {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 8px 12px !important;
+  border-radius: 8px !important;
+  background: var(--emerald-deep) !important;
+  border: 1px solid var(--btn-border) !important;
+  color: #FFFFFF !important;
+  box-shadow: inset 0 1px 0 rgba(153, 236, 197, 0.35), 0 1px 2px rgba(0, 102, 68, 0.14) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+section[data-testid="stSidebar"] .st-key-new_chat button:hover {
+  background: var(--emerald-hover) !important;
+  border-color: var(--btn-border) !important;
+}
+[data-testid="stSidebar"] .st-key-new_chat button > div,
+[data-testid="stSidebar"] .st-key-new_chat button > div > span {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+.st-key-new_chat button p {
+  color: #FFFFFF !important;
+  font-size: 13px !important;
+  line-height: 1.2 !important;
+  font-weight: 600 !important;
+}
+.st-key-new_chat button [data-testid="stIconMaterial"] {
+  color: #FFFFFF !important;
+  font-size: 18px !important;
+}
+.st-key-new_chat button::after,
+section[data-testid="stSidebar"] button[kind="primary"]::after {
+  content: "⌘K";
+  opacity: 0.8;
+  font-size: 11px;
+  font-weight: 500;
+  color: #FFFFFF;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+section[data-testid="stSidebar"] button[kind="primary"] {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  width: 100% !important;
+}
+
+/* Chat list rows */
+.st-key-chat_list { margin-top: 0 !important; }
+.st-key-chat_list [data-testid="stVerticalBlock"],
+[class*="st-key-file_list_"] [data-testid="stVerticalBlock"] { gap: 2px !important; }
+.st-key-chat_list [data-testid="stHorizontalBlock"],
+[class*="st-key-file_list_"] [data-testid="stHorizontalBlock"] {
+  position: relative !important;
+  gap: 0 !important;
+  align-items: center !important;
+  min-height: 34px !important;
+  margin: 0 !important;
+}
+section[data-testid="stSidebar"] .st-key-chat_list [data-testid="stHorizontalBlock"] > div:first-child button {
+  min-height: 34px !important;
+  height: 34px !important;
+  padding: 7px 10px !important;
+  border-radius: 7px !important;
+  margin: 0 !important;
+  font-size: 13px !important;
+  line-height: 1.3 !important;
+}
+section[data-testid="stSidebar"] .st-key-chat_list [data-testid="stHorizontalBlock"] > div:first-child button p {
+  font-size: 13px !important;
+  line-height: 1.3 !important;
+  margin: 0 !important;
+}
+.st-key-chat_list [data-testid="stHorizontalBlock"] > div:first-child,
+[class*="st-key-file_list_"] [data-testid="stHorizontalBlock"] > div:first-child {
+  width: 100% !important;
+  flex: 1 1 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+.st-key-chat_list [data-testid="stHorizontalBlock"] > div:has([class*="st-key-delete_chat_"]),
+[class*="st-key-file_list_"] [data-testid="stHorizontalBlock"] > div:has([class*="st-key-delete_file_"]) {
+  width: 0 !important;
+  flex: 0 0 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  padding: 0 !important;
+  position: static !important;
+}
+
+/* Session file cards with extension badges */
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] {
+  position: relative !important;
+  gap: 0 !important;
+  align-items: center !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+}
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] > div:first-child {
+  width: 100% !important;
+  flex: 1 1 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] > div:has([class*="st-key-delete_file_"]) {
+  width: 0 !important;
+  flex: 0 0 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  padding: 0 !important;
+  position: static !important;
+}
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] > div:first-child button {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 36px !important;
+  padding: 7px 9px !important;
+  border-radius: 8px !important;
+  background: #FFFFFF !important;
+  border: 1px solid #E0E5E2 !important;
+  box-shadow: none !important;
+  color: #19211E !important;
+  text-align: left !important;
+}
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] > div:first-child button:hover {
+  background: #FFFFFF !important;
+  border-color: #99ECC5 !important;
+  color: #009966 !important;
+}
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] > div:first-child button > div,
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] > div:first-child button > div > span {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  text-align: left !important;
+}
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] > div:first-child button p {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.3 !important;
+  text-align: left !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+[class*="st-key-file_card_"] [data-testid="stHorizontalBlock"] > div:first-child button::before {
+  content: "FILE";
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 auto !important;
+  min-width: 34px !important;
+  height: 22px !important;
+  padding: 0 5px !important;
+  border-radius: 5px !important;
+  background: #EEF1EE !important;
+  border: 1px solid #E0E5E2 !important;
+  color: #3B4741 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  line-height: 1 !important;
+}
+[data-testid="stSidebar"] button {
+  justify-content: flex-start !important;
+  text-align: left !important;
+  border-radius: 9px !important;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+[data-testid="stSidebar"] button > div,
+[data-testid="stSidebar"] button > div > span {
+  justify-content: flex-start !important;
+  width: 100% !important;
+  text-align: left !important;
+}
+[data-testid="stSidebar"] [data-testid="stBaseButton-tertiary"] {
+  color: #56635D !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 4px 10px !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+[data-testid="stSidebar"] [data-testid="stBaseButton-tertiary"]:hover {
+  background: var(--hover-soft) !important;
+  color: var(--text-primary) !important;
+}
+[data-testid="stSidebar"] [data-testid="stBaseButton-tertiary"] p {
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.3 !important;
+  margin: 0 !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-testid="stSidebar"] [class*="st-key-active_chat_"] button {
+  background: var(--bg-surface) !important;
+  border: 1px solid #E2E6E1 !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 1px 2px rgba(25, 33, 30, 0.04) !important;
+}
+[data-testid="stSidebar"] [class*="st-key-active_chat_"] button:hover {
+  background: var(--bg-surface) !important;
+}
+[data-testid="stSidebar"] [class*="st-key-active_chat_"] button p {
+  color: var(--text-primary) !important;
+  font-weight: 600 !important;
+}
+
+/* Sidebar delete buttons (hover only) */
+[class*="st-key-delete_chat_"],
+[class*="st-key-delete_file_"] {
+  position: absolute !important;
+  right: 4px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 26px !important;
+}
+[data-testid="stSidebar"] [class*="st-key-delete_chat_"] button,
+[data-testid="stSidebar"] [class*="st-key-delete_file_"] button {
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 2px !important;
+  border-radius: 6px !important;
+  color: var(--text-secondary) !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+[class*="st-key-delete_chat_"] button > div,
+[class*="st-key-delete_chat_"] button > div > span,
+[class*="st-key-delete_file_"] button > div,
+[class*="st-key-delete_file_"] button > div > span {
+  justify-content: center !important;
+  width: auto !important;
+}
+section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"] {
+    align-items: center !important;
+    gap: 4px !important;
+    flex-wrap: nowrap !important;
+}
+[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:hover [class*="st-key-delete_chat_"] button,
+[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:hover [class*="st-key-delete_file_"] button {
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+[class*="st-key-delete_chat_"] button:hover,
+[class*="st-key-delete_file_"] button:hover {
+  color: #dc2626 !important;
+  background: #fef2f2 !important;
+}
+[class*="st-key-delete_chat_"] button [data-testid="stIconMaterial"],
+[class*="st-key-delete_file_"] button [data-testid="stIconMaterial"] { font-size: 16px !important; }
+
+/* --------------------------------------------------------------------------
+   Model picker — top-right pill in the topbar
+   -------------------------------------------------------------------------- */
+.composer-note { display: none !important; }
+.composer-note.is-warning {
+  display: block !important;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 92px;
+  z-index: 1000001;
+  font-size: 11px;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 5px 9px;
+}
+.composer-note code {
+  font-size: 10px;
+  background: #fef3c7;
+  color: #78350f;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.st-key-model_dock {
+  position: fixed !important;
+  top: 10px !important;
+  right: 22px !important;
+  bottom: auto !important;
+  left: auto !important;
+  z-index: 1000001 !important;
+  width: auto !important;
+  max-width: min(390px, calc(100vw - 3rem));
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.st-key-model_dock > div { gap: 0 !important; }
+.st-key-model_dock [data-testid="stVerticalBlock"] { gap: 0 !important; }
+.st-key-model_picker { width: auto !important; }
+.st-key-model_picker [data-testid="stPopover"] { width: auto !important; }
+.st-key-model_picker button {
+  min-height: 34px !important;
+  height: 34px !important;
+  padding: 6px 14px !important;
+  border-radius: 8px !important;
+  background: var(--bg-surface) !important;
+  border: 1px solid #DFE3DE !important;
+  box-shadow: 0 1px 2px rgba(25, 33, 30, 0.04) !important;
+  color: var(--text-primary) !important;
+  max-width: 100% !important;
+}
+.st-key-model_picker button:hover {
+  background: var(--bg-surface) !important;
+  border-color: var(--emerald-light) !important;
+}
+.st-key-model_picker button > div { min-width: 0 !important; }
+.st-key-model_picker button p {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.2 !important;
+  color: var(--text-primary) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+.st-key-model_picker button [data-testid="stIconMaterial"] { display: none !important; }
+
+[data-testid="stPopoverBody"] {
+  border-radius: 12px !important;
+  border: 1px solid var(--border-subtle) !important;
+  box-shadow: 0 12px 34px rgba(25, 33, 30, 0.14), 0 2px 8px rgba(25, 33, 30, 0.06) !important;
+  padding: 0.4rem !important;
+  min-width: 280px !important;
+  background: var(--bg-surface) !important;
+}
+.model-menu-heading {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  padding: 4px 9px 6px;
+}
+[class*="st-key-model_choice_"] { width: 100% !important; }
+[class*="st-key-model_choice_"] button {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  min-height: 34px !important;
+  padding: 5px 9px !important;
+  border-radius: 7px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
+  text-align: left !important;
+}
+[class*="st-key-model_choice_"] button:hover { background: var(--hover-soft) !important; }
+[class*="st-key-model_choice_"] button > div,
+[class*="st-key-model_choice_"] button > div > span {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  text-align: left !important;
+}
+[class*="st-key-model_choice_"] button p {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.3 !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+[class*="st-key-model_choice_"] button [data-testid="stIconMaterial"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 18px !important;
+  width: 18px !important;
+  min-width: 18px !important;
+  margin-right: 8px !important;
+  font-size: 17px !important;
+  line-height: 1 !important;
+  color: var(--text-secondary) !important;
+}
+[class*="st-key-model_choice_"] button[data-testid="stBaseButton-secondary"] {
+  background: var(--accent-soft) !important;
+}
+[class*="st-key-model_choice_"] button[data-testid="stBaseButton-secondary"] [data-testid="stIconMaterial"] {
+  color: var(--emerald-deep) !important;
+}
+.model-menu-hint {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 7px 9px;
+  margin: 4px 4px 2px;
+}
+.model-menu-hint code {
+  font-size: 10.5px;
+  background: #fef3c7;
+  color: #78350f;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+/* --------------------------------------------------------------------------
+   Topbar chat title
+   -------------------------------------------------------------------------- */
+.chat-header {
+  position: fixed !important;
+  top: 0 !important;
+  left: calc(var(--app-sidebar-w, 0px) + 24px) !important;
+  height: var(--topbar-h) !important;
+  display: flex !important;
+  align-items: center !important;
+  max-width: calc(100vw - var(--app-sidebar-w, 0px) - 240px);
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  color: var(--text-primary) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 950 !important;
+  pointer-events: none;
+}
+.chat-header * { font-size: inherit !important; }
+
+/* --------------------------------------------------------------------------
+   Hero / empty chat
+   -------------------------------------------------------------------------- */
+.hero-wrap { text-align: center; padding: 2.2rem 0 1.4rem; }
+.hero-badge {
+  width: 44px; height: 44px; margin: 0 auto 14px;
+  border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  background: var(--emerald-deep);
+  color: #fff; font-size: 20px; line-height: 1;
+  box-shadow: 0 8px 20px rgba(0, 153, 102, 0.22);
+}
+.hero-title {
+  font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 650;
+  color: var(--text-primary); margin: 0; letter-spacing: -0.02em;
+}
+.hero-sub {
+  color: var(--text-secondary); font-size: 0.9rem;
+  margin: 0.45rem auto 0; max-width: 480px; line-height: 1.5;
+  display: inline-block; text-align: center;
+}
+[class*="st-key-example_"] button {
+  justify-content: flex-start !important;
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-subtle) !important;
+  color: var(--text-primary) !important;
+  border-radius: 10px !important;
+  padding: 9px 12px !important;
+  min-height: 40px !important;
+  font-size: 12.5px !important;
+  box-shadow: 0 1px 2px rgba(25, 33, 30, 0.03);
+}
+[class*="st-key-example_"] button:hover {
+  border-color: var(--emerald-light) !important;
+  background: var(--bg-surface) !important;
+  color: var(--emerald-deep) !important;
+  box-shadow: 0 2px 8px rgba(0, 153, 102, 0.10);
+}
+[class*="st-key-example_"] button > div,
+[class*="st-key-example_"] button > div > span {
+  justify-content: flex-start !important;
+  width: 100% !important;
+  text-align: left !important;
+}
+[class*="st-key-example_"] button p { font-size: 12.5px !important; font-weight: 500 !important; text-align: left !important; }
+[class*="st-key-example_"] button [data-testid="stIconMaterial"] {
+  color: var(--emerald-deep) !important;
+  font-size: 18px !important;
+}
+
+/* --------------------------------------------------------------------------
+   Chat stream
+   -------------------------------------------------------------------------- */
+[data-testid="stChatMessage"] {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  margin: 0 0 30px !important;
+  gap: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  align-self: stretch !important;
+  align-items: flex-start !important;
+}
+[data-testid^="stChatMessageAvatar"] { display: none !important; }
+[data-testid="stChatMessageContent"] {
+  padding: 0 !important;
+  margin: 0 !important;
+  gap: 0 !important;
+  width: 100% !important;
+}
+[data-testid="stChatMessage"] [data-testid="stVerticalBlock"] { gap: 0 !important; }
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+
+/* Assistant header: emerald "AI" avatar + Coding Agent */
+.agent-header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 14px !important;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+.agent-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--emerald-deep);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  flex: 0 0 22px;
+}
+
+/* Assistant body typography */
+[data-testid="stChatMessage"]:not(:has([aria-label="Chat message from user"])) [data-testid="stMarkdownContainer"] p {
+  margin: 0 0 10px !important;
+  line-height: 1.7 !important;
+  font-size: 14.5px !important;
+  color: var(--text-primary);
+}
+[data-testid="stChatMessage"]:not(:has([aria-label="Chat message from user"])) [data-testid="stMarkdownContainer"] p:last-child { margin-bottom: 0 !important; }
+[data-testid="stChatMessage"]:not(:has([aria-label="Chat message from user"])) [data-testid="stMarkdownContainer"] strong { font-weight: 600; }
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] ul,
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] ol {
+  margin: 6px 0 10px !important;
+  padding-left: 1.2rem !important;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] li {
+  margin: 3px 0 !important;
+  font-size: 14.5px !important;
+  line-height: 1.65 !important;
+  color: var(--text-primary);
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] li p { margin: 0 !important; }
+
+/* User bubble */
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
+  width: fit-content !important;
+  max-width: min(78%, 680px) !important;
+  align-self: flex-end !important;
+  margin-left: auto !important;
+  margin-right: 0 !important;
+  margin-bottom: 4px !important;
+  background: var(--bg-bubble) !important;
+  border: 1px solid #DCE1DC !important;
+  border-radius: 12px !important;
+  padding: 13px 17px !important;
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stMarkdownContainer"] p,
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stMarkdownContainer"] li {
+  color: var(--text-primary);
+  font-size: 14.5px !important;
+  line-height: 1.55 !important;
+  margin: 0 !important;
+}
+.quote-in-bubble {
+  border-left: 3px solid var(--quote-border);
+  padding-left: 10px;
+  color: var(--text-secondary);
+  font-size: 13px !important;
+  line-height: 1.5;
+  margin: 0 0 10px;
+}
+.quote-in-bubble p {
+  margin: 0 !important;
+  font-size: 13px !important;
+  color: var(--text-secondary) !important;
+  line-height: 1.5 !important;
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [class*="st-key-attach_"] {
+  justify-content: flex-start;
+}
+
+/* User message meta/action row under the latest bubble */
+[class*="st-key-user_actions_"] {
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 2px !important;
+  margin: 4px 0 30px !important;
+}
+[class*="st-key-user_actions_"] [data-testid="stCaptionContainer"] {
+  margin: 0 6px 0 0 !important;
+}
+[class*="st-key-user_actions_"] [data-testid="stCaptionContainer"] p {
+  font-size: 11.5px !important;
+  color: var(--text-muted) !important;
+}
+
+/* Message timestamps */
+.msg-time {
+  font-size: 11.5px;
+  color: #5B6963;
+  opacity: 0.85;
+  margin: 0 4px;
+  user-select: none;
+}
+
+/* Inline code */
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] code:not(pre code) {
+  background: var(--code-bg) !important;
+  border: 1px solid var(--code-border) !important;
+  padding: 2px 6px !important;
+  border-radius: 5px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-size: 12.5px !important;
+  color: var(--text-primary) !important;
+}
+/* Fenced code blocks */
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] pre {
+  background: #F0F3F0 !important;
+  border: 1px solid var(--code-border) !important;
+  border-radius: 10px !important;
+  padding: 12px 14px !important;
+  margin: 8px 0 !important;
+  overflow-x: auto !important;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] pre code {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  color: var(--text-primary) !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-size: 12.5px !important;
+  line-height: 1.6 !important;
+}
+
+/* --------------------------------------------------------------------------
+   Tool activity box
+   -------------------------------------------------------------------------- */
+details.tool-box {
+  width: 100%;
+  margin: 0 0 16px;
+  background: var(--bg-surface);
+  border: 1px solid #E1E5E0;
+  border-left: 3px solid var(--emerald-deep);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(25, 33, 30, 0.03);
+  overflow: hidden;
+}
+details.tool-box summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: #2A342F;
+  line-height: 1.35;
+}
+details.tool-box summary::-webkit-details-marker { display: none; }
+.tool-box-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tool-box-check { color: var(--emerald-deep); font-weight: 700; font-size: 13px; flex-shrink: 0; }
+.tool-box-duration { font-size: 11.5px; color: var(--text-muted); font-weight: 400; flex-shrink: 0; }
+.tool-box-body { padding: 2px 16px 14px; }
+
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 3px 0 2px;
+}
+.activity-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.activity-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 999px;
+  flex: 0 0 7px;
+  background: #C9D2CC;
+}
+.activity-dot.is-running {
+  background: var(--emerald-deep);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.activity-dot.is-done { background: var(--emerald-deep); }
+.activity-dot.is-error { background: #ef4444; }
+.activity-body { min-width: 0; flex: 1; }
+.activity-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+.activity-tool {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding: 1px 5px;
+  margin-left: 5px;
+}
+.activity-args {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  margin-top: 2px;
+  word-break: break-word;
+}
+.activity-result {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-top: 5px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-main);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow: auto;
+}
+.activity-thought {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.tool-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; }
+.tool-chip {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 7px;
+  border-radius: 999px;
+  line-height: 1.5;
+}
+
+/* --------------------------------------------------------------------------
+   Assistant action icon bar: Copy, Read aloud, 👍, 👎, Regenerate
+   -------------------------------------------------------------------------- */
+[class*="st-key-actions_"] {
+  gap: 8px !important;
+  align-items: center !important;
+  margin-top: 14px !important;
+}
+[class*="st-key-actions_"] [data-testid*="Feedback"],
+[class*="st-key-actions_"] [data-testid*="Feedback"] > div {
+  gap: 8px !important;
+  /*margin-top: 14px !important;*/
+}
+[class*="st-key-actions_"] button,
+[class*="st-key-user_actions_"] button {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 6px !important;
+  padding: 4px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  width: 28px !important;
+  min-width: 28px !important;
+  color: #64706A !important;
+  box-shadow: none !important;
+  transition: all 0.12s ease;
+}
+[class*="st-key-user_actions_"] button {
+  height: 26px !important;
+  min-height: 26px !important;
+  width: 26px !important;
+  min-width: 26px !important;
+}
+[class*="st-key-actions_"] button:hover,
+[class*="st-key-user_actions_"] button:hover {
+  background: var(--hover-strong) !important;
+  color: var(--text-primary) !important;
+}
+[class*="st-key-actions_"] button p,
+[class*="st-key-user_actions_"] button p { display: none !important; }
+[class*="st-key-actions_"] button > div,
+[class*="st-key-actions_"] button > div > span,
+[class*="st-key-user_actions_"] button > div,
+[class*="st-key-user_actions_"] button > div > span {
+  justify-content: center !important;
+  width: auto !important;
+}
+[class*="st-key-actions_"] button [data-testid="stIconMaterial"],
+[class*="st-key-user_actions_"] button [data-testid="stIconMaterial"] {
+  font-size: 16px !important;
+  color: inherit !important;
+}
+[class*="st-key-actions_"] button[aria-pressed="true"],
+[class*="st-key-actions_"] button[aria-checked="true"] {
+  color: var(--emerald-deep) !important;
+  background: var(--accent-soft) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Attachments
+   -------------------------------------------------------------------------- */
+[class*="st-key-attach_"] button {
+  min-height: 26px !important;
+  padding: 2px 9px !important;
+  border-radius: 8px !important;
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-subtle) !important;
+  color: var(--text-secondary) !important;
+  box-shadow: none !important;
+}
+[class*="st-key-attach_"] button:hover {
+  border-color: var(--emerald-light) !important;
+  background: var(--bg-surface) !important;
+  color: var(--emerald-deep) !important;
+}
+[class*="st-key-attach_"] button > div,
+[class*="st-key-attach_"] button > div > span {
+  justify-content: flex-start !important;
+  text-align: left !important;
+}
+[class*="st-key-attach_"] button p {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  text-align: left !important;
+}
+[class*="st-key-attach_"] button [data-testid="stIconMaterial"] {
+  font-size: 15px !important;
+  color: var(--emerald-deep) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Expanders, previews, downloads
+   -------------------------------------------------------------------------- */
+[data-testid="stExpander"] { border: 0 !important; }
+[data-testid="stExpander"] details {
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 10px !important;
+  background: var(--bg-surface) !important;
+}
+[data-testid="stExpander"] summary {
+  padding: 0.5rem 0.75rem !important;
+  font-size: 0.78rem !important;
+  color: var(--text-secondary) !important;
+}
+[data-testid="stExpander"] summary:hover { background: var(--bg-main) !important; }
+[data-testid="stDownloadButton"] button {
+  min-height: 32px !important;
+  font-size: 12px !important;
+}
+
+/* --------------------------------------------------------------------------
+   Chat input composer
+   -------------------------------------------------------------------------- */
+[data-testid="stBottom"] {
+  background: var(--bg-main) !important;
+  border-top: 0 !important;
+}
+[data-testid="stBottom"] > div { background: transparent !important; }
+[data-testid="stBottomBlockContainer"] {
+  max-width: 768px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding: 8px 24px 20px !important;
+}
+[data-testid="stChatInput"] {
+  background: transparent !important;
+  border: 0 !important;
+}
+[data-testid="stChatInput"] > div {
+  background: #FFFFFF !important;
+  border: 1px solid #D5DDD8 !important;
+  border-radius: 16px !important;
+  padding: 6px 6px 6px 16px !important;
+  min-height: 54px !important;
+  gap: 8px !important;
+  align-items: center !important;
+  box-shadow: 0 2px 8px rgba(25, 33, 30, 0.04) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-testid="stChatInput"] > div:focus-within {
+  border-color: var(--emerald-deep) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 2px 6px rgba(25, 33, 30, 0.04) !important;
+}
+[data-testid="stChatInputTextArea"],
+[data-testid="stChatInputTextArea"] textarea {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+  color: var(--text-primary) !important;
+  padding: 0 !important;
+  min-height: 24px !important;
+}
+[data-testid="stChatInputTextArea"]::placeholder,
+[data-testid="stChatInputTextArea"] textarea::placeholder {
+  color: #8A948F !important;
+  opacity: 1 !important;
+}
+[data-testid="stChatInputWaveform"] { display: none !important; }
+[data-testid="stChatInputFileUploadButton"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+[data-testid="stChatInputFileUploadButton"] button {
+  width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 4px !important;
+  border: none !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+  box-shadow: none !important;
+}
+[data-testid="stChatInputFileUploadButton"] button:hover {
+  background: var(--hover-soft) !important;
+  color: var(--emerald-deep) !important;
+}
+[data-testid="stChatInputFileUploadButton"] button [data-testid="stIconMaterial"] {
+  font-size: 19px !important;
+  color: inherit !important;
+}
+[data-testid="stChatInputSubmitButton"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--btn-border) !important;
+  background: var(--emerald-deep) !important;
+  color: #FFFFFF !important;
+  opacity: 1 !important;
+  box-shadow: inset 0 1px 0 rgba(153, 236, 197, 0.35), 0 1px 2px rgba(0, 102, 68, 0.15) !important;
+}
+[data-testid="stChatInputSubmitButton"]:hover,
+[data-testid="stChatInputSubmitButton"]:not(:disabled):hover {
+  background: var(--emerald-hover) !important;
+}
+
+
+/* --------------------------------------------------------------------------
+   Quote / reply strip attached directly above the composer
+   -------------------------------------------------------------------------- */
+.st-key-quote_banner {
+  position: fixed !important;
+  left: calc(var(--app-sidebar-w, 0px) + (100vw - var(--app-sidebar-w, 0px)) / 2) !important;
+  transform: translateX(-50%) !important;
+  bottom: 74px !important;
+  width: min(720px, calc(100vw - var(--app-sidebar-w, 0px) - 48px)) !important;
+  max-width: none !important;
+  z-index: 999999 !important;
+  margin: 0 !important;
+  padding: 8px 8px 0 8px !important;
+  background: #FFFFFF !important;
+  border: 1px solid #D5DDD8 !important;
+  border-bottom: none !important;
+  border-radius: 16px 16px 0 0 !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+.st-key-quote_banner > [data-testid="stLayoutWrapper"],
+.st-key-quote_banner [data-testid="stLayoutWrapper"] {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+.st-key-quote_banner [data-testid="stVerticalBlock"] {
+  background: transparent !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+}
+.st-key-quote_banner [data-testid="stHorizontalBlock"] {
+  gap: 6px !important;
+  align-items: center !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  padding: 8px 12px !important;
+  background: #F2F3F0 !important;
+  border-radius: 10px !important;
+  box-sizing: border-box !important;
+}
+.st-key-quote_banner [data-testid="stColumn"] {
+  padding: 0 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+}
+.st-key-quote_banner [data-testid="stColumn"]:first-child {
+  flex: 1 1 auto !important;
+  width: auto !important;
+}
+.st-key-quote_banner [data-testid="stColumn"]:last-child {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  justify-content: center !important;
+}
+.st-key-quote_banner [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {
+  width: 100% !important;
+}
+.st-key-quote_banner [data-testid="stColumn"]:last-child > [data-testid="stVerticalBlock"] {
+  width: auto !important;
+}
+.st-key-quote_banner [data-testid="stMarkdownContainer"] { margin: 0 !important; width: 100% !important; }
+.quote-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px 0 6px;
+  box-sizing: border-box;
+}
+.quote-strip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 18px;
+  color: #5C6862;
+}
+.quote-strip-text {
+  font-size: 14px;
+  font-style: italic;
+  color: #55625C;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.quote-tag {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #6B7771;
+  background: #E6EAE7;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+/* Keep caption text for accessibility/tests but hide it visually */
+.st-key-quote_banner [data-testid="stCaptionContainer"] { display: none !important; }
+.st-key-quote_cancel button,
+[data-testid="stSidebar"] .st-key-quote_cancel button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background: #FFFFFF !important;
+  border: 1px solid #E3E7E3 !important;
+  color: #5B6963 !important;
+  box-shadow: none !important;
+}
+.st-key-quote_cancel button:hover {
+  color: var(--text-primary) !important;
+  background: #FFFFFF !important;
+  border-color: #CFD6D0 !important;
+}
+.st-key-quote_cancel button p { display: none !important; }
+.st-key-quote_cancel button > div,
+.st-key-quote_cancel button > div > span {
+  justify-content: center !important;
+  width: auto !important;
+}
+.st-key-quote_cancel button [data-testid="stIconMaterial"] {
+  font-size: 16px !important;
+  color: inherit !important;
+}
+/* Merge the strip into the composer card below it */
+body:has(.st-key-quote_banner) [data-testid="stChatInput"] > div {
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+  border-top: none !important;
+}
+body:has(.st-key-quote_banner) .st-key-quote_banner {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 0 !important;
+}
+@media (max-width: 760px) {
+  .st-key-quote_banner {
+    width: calc(100vw - var(--app-sidebar-w, 0px) - 28px) !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Headings, captions, alerts
+   -------------------------------------------------------------------------- */
+h1, h2, h3, h4, h5 { color: var(--text-primary); letter-spacing: -0.02em; }
+[data-testid="stCaptionContainer"] p { font-size: 11.5px; color: var(--text-secondary); }
+[data-testid="stStatusWidget"] {
+  border: 1px solid #E1E5E0 !important;
+  border-left: 3px solid var(--emerald-deep) !important;
+  border-radius: 8px !important;
+  background: var(--bg-surface) !important;
+}
+[data-testid="stAlert"] { border-radius: 10px !important; }
+
+@media (max-width: 760px) {
+  .st-key-model_dock { right: 12px !important; max-width: calc(100vw - 1.5rem); }
+  [data-testid="stBottomBlockContainer"],
+  [data-testid="stMainBlockContainer"] {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+  .chat-header { left: calc(var(--app-sidebar-w, 0px) + 14px) !important; }
+}
+
+/* --------------------------------------------------------------------------
+   Compact sidebar overrides (modern Streamlit DOM)
+   -------------------------------------------------------------------------- */
+/* Kill Streamlit's 16px gaps between sidebar widgets */
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"],
+section[data-testid="stSidebar"] div[data-testid="stVerticalBlockBorderWrapper"] > div {
+    gap: 3px !important;
+}
+section[data-testid="stSidebar"] [data-testid="stElementContainer"] {
+    margin-bottom: 0px !important;
+}
+
+/* Shrink ALL sidebar button heights and internal <p> font sizes */
+section[data-testid="stSidebar"] button {
+    min-height: 32px !important;
+    height: 32px !important;
+    padding: 4px 10px !important;
+    border-radius: 7px !important;
+}
+section[data-testid="stSidebar"] button p {
+    font-size: 13px !important;
+    line-height: 1.2 !important;
+    margin: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   Final sidebar width, spacing, and file-card fixes
+   -------------------------------------------------------------------------- */
+/* Reduce Streamlit's huge default left/right sidebar padding */
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+    padding: 14px 12px !important;
+}
+
+/* Clean, non-overlapping vertical rhythm (NO negative margins!) */
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+    gap: 6px !important;
+}
+section[data-testid="stSidebar"] [data-testid="stElementContainer"] {
+    margin: 0 !important;
+    padding: 0 !important;
+    position: relative !important;
+}
+section[data-testid="stSidebar"] [data-testid="stMarkdown"],
+section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {
+    margin: 0 !important;
+}
+
+/* Compact file item buttons (Streamlit st.button variants) */
+section[data-testid="stSidebar"] [class*="st-key-file_"] button,
+section[data-testid="stSidebar"] [class*="st-key-doc_"] button {
+    min-height: 32px !important;
+    height: 32px !important;
+    padding: 4px 10px !important;
+    border-radius: 7px !important;
+    background: #FFFFFF !important;
+    border: 1px solid #E0E5E2 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+}
+
+/* Override Streamlit's 16px default <p> font inside buttons */
+section[data-testid="stSidebar"] [class*="st-key-file_"] button p,
+section[data-testid="stSidebar"] [class*="st-key-doc_"] button p,
+section[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] [data-testid="stMarkdownContainer"] p {
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    line-height: 1.2 !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+/* Custom compact file cards */
+section[data-testid="stSidebar"] .session-file-card {
+    min-height: 32px !important;
+    height: 32px !important;
+    padding: 4px 10px !important;
+    border-radius: 7px !important;
+    margin: 0 !important;
+}
+section[data-testid="stSidebar"] .session-files-row {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    margin: 6px 2px 4px 2px !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    color: #6E7A74 !important;
+}
+
+/* Collapse Streamlit's empty top sidebar header gap */
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
+    height: 12px !important;
+    min-height: 12px !important;
+    padding: 0 !important;
+}
+
+/* Remove the huge left/right/top padding squeezing stSidebarUserContent */
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+    padding: 4px 12px 16px 12px !important;
+}
+
+/* Force the inner stVerticalBlock to fill 100% width with compact gaps */
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div,
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+    width: 100% !important;
+    gap: 4px !important;
+}
+
+/* Remove left green accent border from preview containers */
+[data-testid="stContainer"] {
+    border-left: none !important;
+}
+
+/* Spacing between chat text and diagram cards */
+div[data-testid="stChatMessage"] iframe,
+div[data-testid="stChatMessage"] [data-testid="stIFrame"] {
+    margin-top: 14px !important;
+    margin-bottom: 8px !important;
+    display: block !important;
+}
+
+[data-testid="stIFrame"] {
+    margin-top: 14px !important;
+    margin-bottom: 10px !important;
+    overflow: hidden !important;
+    display: block !important;
+}
+
+/* Contain iframes inside bordered artifact containers so they can't
+   shadow or overlap the card above/below them. */
+[data-testid="stIFrame"] iframe {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+}
