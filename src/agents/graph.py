@@ -19,12 +19,14 @@ from langgraph.config import get_config
 from .emails.tools import EMAIL_TOOLS
 from .jobs.tools import JOB_TOOLS
 from .office.tools import OFFICE_TOOLS
+from .heavyduty.tools import CODING_TOOLS
 from .others.tools import OTHER_TOOLS, get_user_time_context
 from .utils.models import (
     build_chat_model,
     default_model_key,
     get_model_option,
     model_id_for,
+    model_is_configured,
     resolve_model_key,
 )
 
@@ -71,7 +73,7 @@ set_llm_cache(PersistentSQLiteCache())
 
 
 # 2. MULTI-PROVIDER MODELS (selected per chat from the Streamlit UI)
-ALL_TOOLS = [*EMAIL_TOOLS, *OTHER_TOOLS, *OFFICE_TOOLS, *JOB_TOOLS]
+ALL_TOOLS = [*EMAIL_TOOLS, *OTHER_TOOLS, *OFFICE_TOOLS, *JOB_TOOLS, *CODING_TOOLS]
 DIRECT_TOOLS = {x.name for x in ALL_TOOLS if getattr(x, "return_direct", False)}
 
 EMAIL_KEYWORDS = (
@@ -100,11 +102,22 @@ OTHER_KEYWORDS = (
     "latest", "current", "price", "harga", "cuaca", "weather", "today",
     "terbaru", "sekarang", "kapan", "who", "what", "why", "how",
 )
+CODING_KEYWORDS = (
+    "code", "coding", "kode", "ngoding", "script", "program", "programming",
+    "debug", "bug", "error", "traceback", "syntax", "refactor", "algorithm",
+    "function", "class", "api", "endpoint", "json", "regex", "sql",
+    "python", "javascript", "typescript", "html", "css", "git", "docker",
+    "react", "golang", "rust", "svelte", "jsx", "tsx",
+    "preview", "webpage", "website", "landing page", "frontend", "mockup",
+    "component", "save", "simpan", "download", "export", "file",
+)
+
 
 EMAIL_TOOL_NAMES = {t.name for t in EMAIL_TOOLS}
 JOB_TOOL_NAMES = {t.name for t in JOB_TOOLS}
 OFFICE_TOOL_NAMES = {t.name for t in OFFICE_TOOLS}
 OTHER_TOOL_NAMES = {t.name for t in OTHER_TOOLS}
+CODING_TOOLS_NAMES = {t.name for t in CODING_TOOLS}
 
 
 def _content_text(content) -> str:
@@ -145,6 +158,8 @@ def _active_groups(text: str) -> set[str]:
         groups.add("job")
     if any(k in text for k in OFFICE_KEYWORDS):
         groups.add("office")
+    if any(k in text for k in CODING_KEYWORDS):
+        groups.add("coding")
     if not groups or any(k in text for k in OTHER_KEYWORDS):
         groups.add("other")
     return groups
@@ -160,7 +175,38 @@ def _tool_names_for(groups: set[str]) -> set[str]:
         names |= OFFICE_TOOL_NAMES
     if "other" in groups:
         names |= OTHER_TOOL_NAMES
+    if "coding" in groups:
+        names |= CODING_TOOLS_NAMES
     return names
+
+
+class ModelSelectionMiddleware(AgentMiddleware):
+    """Override the agent model when a run passes configurable.model."""
+
+    def _select(self, request: ModelRequest) -> ModelRequest:
+        try:
+            config = get_config()
+        except RuntimeError:
+            return request
+        configurable = config.get("configurable") or {}
+        if not isinstance(configurable, dict):
+            return request
+        requested = configurable.get("model") or configurable.get("model_id")
+        if not requested:
+            return request
+        try:
+            key = resolve_model_key(str(requested))
+            if not model_is_configured(key):
+                return request
+            return request.override(model=_chat_model_for(key))
+        except Exception:
+            return request
+
+    def wrap_model_call(self, request, handler):
+        return handler(self._select(request))
+
+    async def awrap_model_call(self, request, handler):
+        return await handler(self._select(request))
 
 
 class DynamicToolFilter(AgentMiddleware):
@@ -196,12 +242,20 @@ CORE_PROMPT = """You are a direct, factual assistant.
 - Answer immediately. No intros, filler, or storytelling.
 - Never invent facts, emails, or URLs. If data is missing, state it plainly.
 - When calling `create_pdf` or `create_docx`, put EVERY bullet (`- `) and EVERY category (`**Label:** ...`) on its own new line.
+- For every Mermaid diagram code block, start the source with `%% title: <concise title based on the user's request>`.
 </output_rules>
 <tool_rules>
 - Math: use `calculator`.
 - Current events/facts/prices/versions: use `web_search` with the current date below. Only re-search if results lack facts. Cite source links & dates.
 - Shared files: user uploads and generated files live in `outputs/` across all chats. Use `list_files` to discover them and `read_document(file_path="outputs/<name>")` to read documents/PDFs or view images before answering about them.
 </tool_rules>"""
+
+CODING_PROMPT = """<coding_rules>
+- For short code snippets or explanations, write code directly inside fenced markdown code blocks.
+- Whenever the user asks to create, build, preview, save, or download an HTML webpage, interactive UI, React/Svelte component, or standalone code file, ALWAYS call `create_code_file` immediately (e.g., `preview.html`, `App.jsx`) instead of dumping long raw HTML into chat or using `create_docx`/`create_pdf`.
+- Pass complete, runnable source code with zero placeholders or truncation.
+</coding_rules>"""
+
 
 EMAIL_PROMPT = """<email_rules>
 - Checking/listing inbox or latest mail: call `check_inbox` directly (never sync_inbox first).
@@ -245,6 +299,8 @@ def inject_dynamic_context(request: ModelRequest) -> str:
         sections.append(JOB_PROMPT)
     if "office" in groups:
         sections.append(OFFICE_PROMPT)
+    if "coding" in groups:
+        sections.append(CODING_PROMPT)
 
     # Keep live time at the very bottom so Gemini caches the static prompt prefix above it
     sections.append(f"<context>\n{live_time_str}\n</context>")
@@ -275,6 +331,19 @@ def direct_ai_bubble(state, runtime):
 _AGENT_CACHE: dict[str, object] = {}
 
 
+_MODEL_CACHE: dict[str, object] = {}
+
+
+def _chat_model_for(key: str):
+    resolved = resolve_model_key(key)
+    cache_key = _agent_cache_key(resolved)
+    model = _MODEL_CACHE.get(cache_key)
+    if model is None:
+        model = build_chat_model(resolved)
+        _MODEL_CACHE[cache_key] = model
+    return model
+
+
 def _build_agent(model_key: str | None = None):
     key = resolve_model_key(model_key)
     return create_agent(
@@ -282,9 +351,10 @@ def _build_agent(model_key: str | None = None):
         tools=ALL_TOOLS,
         middleware=[
             trim_chat_history,
+            ModelSelectionMiddleware(),
             DynamicToolFilter(),
             inject_dynamic_context,
-            direct_ai_bubble,
+            # direct_ai_bubble, removed for temporary
         ],
         name="Your AI Bestfriend",
     )

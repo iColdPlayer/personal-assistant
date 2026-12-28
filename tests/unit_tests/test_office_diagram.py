@@ -37,6 +37,7 @@ def test_create_diagram_saves_mermaid_markdown_and_metadata(
     md_path = outputs / "architecture.md"
     meta_path = outputs / "architecture.diagram.json"
     expected_mermaid = (
+        "%% title: Production architecture\n"
         "flowchart LR\n"
         '    n0("User")\n'
         '    subgraph g0 ["Production VPC"]\n'

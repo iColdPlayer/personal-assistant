@@ -71,14 +71,32 @@ def _validate_email(value: str) -> str:
 
 def _validate_filename(value: str) -> str:
     cleaned = value.strip()
-    if not cleaned or len(cleaned) > 128:
-        raise ValueError("filename must be 1-128 characters")
     _reject_control_chars(cleaned)
-    if cleaned.startswith(".") or ".." in cleaned:
-        raise ValueError("filename must not be hidden or contain '..'")
-    if any(sep in cleaned for sep in ("/", "\\")):
-        raise ValueError("filename must not contain path separators")
-    return cleaned
+    if ".." in cleaned:
+        raise ValueError("filename must not contain '..'")
+
+    # Strip safe relative folder prefixes (like 'outputs/file.xlsx' -> 'file.xlsx')
+    normalized = cleaned.replace("\\", "/")
+    if normalized.startswith("/"):
+        raise ValueError("filename must not be an absolute path")
+
+    base = Path(normalized).name
+    if not base or len(base) > 128:
+        raise ValueError("filename must be 1-128 characters")
+    if base.startswith("."):
+        raise ValueError("filename must not be hidden")
+    return base
+
+# def _validate_filename(value: str) -> str:
+#     cleaned = value.strip()
+#     if not cleaned or len(cleaned) > 128:
+#         raise ValueError("filename must be 1-128 characters")
+#     _reject_control_chars(cleaned)
+#     if cleaned.startswith(".") or ".." in cleaned:
+#         raise ValueError("filename must not be hidden or contain '..'")
+#     if any(sep in cleaned for sep in ("/", "\\")):
+#         raise ValueError("filename must not contain path separators")
+#     return cleaned
 
 
 def _validate_document_path(value: str) -> str:
@@ -730,8 +748,10 @@ class CreateDiagramInput(StrictModel):
 
     def to_mermaid(self) -> str:
         """Render Mermaid source from the structured diagram data."""
+        title = " ".join(self.title.strip().splitlines()).strip()
+        prefix = f"%% title: {title}\n" if title else ""
         if self.diagram_type == "erd":
-            return self._to_mermaid_erd()
+            return prefix + self._to_mermaid_erd()
         node_refs = {node.id: f"n{idx}" for idx, node in enumerate(self.nodes)}
         group_refs = {group.id: f"g{idx}" for idx, group in enumerate(self.groups)}
 
@@ -788,7 +808,7 @@ class CreateDiagramInput(StrictModel):
                 lines.append(f"    {source_ref} {operator}|{label}| {target_ref}")
             else:
                 lines.append(f"    {source_ref} {operator} {target_ref}")
-        return "\n".join(lines) + "\n"
+        return prefix + "\n".join(lines) + "\n"
 
     def _to_mermaid_erd(self) -> str:
         refs = {

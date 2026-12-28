@@ -23,5 +23,3 @@ reportlab
 pillow
 matplotlib
 pymupdf
-streamlit>=1.69.0
-plotly>=5.24.0

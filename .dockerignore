@@ -19,8 +19,6 @@ service_account*.json
 token.json
 tokens.json
 *.token.json
-.streamlit/secrets.toml
-.streamlit/secrets.*
 
 # Runtime data and caches
 outputs

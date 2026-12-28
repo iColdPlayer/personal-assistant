@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from langchain_core.tools import tool
 
+from agents.utils.artifacts import record_thread_file
 from agents.utils.media import (
     IMAGE_SUFFIXES,
     image_content_block,
@@ -286,6 +287,7 @@ def create_docx(filename: str, title: str, sections: list[dict]) -> str:
             doc.add_paragraph(b, style="List Bullet")
 
     doc.save(out)
+    record_thread_file(out)
     return f"✅ Saved Word document to `{out.resolve()}`"
 
 
@@ -326,6 +328,7 @@ def create_excel(filename: str, sheets: list[dict]) -> str:
             ws.column_dimensions[col_letter].width = min(max(width, 10) + 4, 40)
 
     wb.save(out)
+    record_thread_file(out)
     return f"✅ Saved Excel file to `{out.resolve()}`"
 
 
@@ -364,6 +367,7 @@ def create_pdf(filename: str, markdown: str) -> str:
         topMargin=36,
         bottomMargin=36,
     ).build(story)
+    record_thread_file(out)
     return f"✅ Saved PDF to `{out.resolve()}`"
 
 
@@ -388,6 +392,7 @@ def create_pptx(filename: str, deck_title: str, slides: list[dict]) -> str:
             p.font.size = Pt(18)
 
     prs.save(out)
+    record_thread_file(out)
     return f"✅ Saved PowerPoint presentation to `{out.resolve()}`"
 
 
@@ -430,6 +435,7 @@ def create_chart_or_diagram(
         ),
         encoding="utf-8",
     )
+    record_thread_file(out)
     return f"✅ Saved image to `{out.resolve()}`"
 
 
@@ -483,7 +489,7 @@ def create_diagram(
 
     out_mmd = _safe_out(f"{base}.mmd", ".mmd")
     out_md = _safe_out(f"{base}.md", ".md")
-    out_meta = _safe_out(f"{base}.diagram.json", ".diagram.json")
+    out_meta = _safe_out(f"{base}.diagram.json", ".json")
     out_mmd.parent.mkdir(parents=True, exist_ok=True)
 
     source = diagram.to_mermaid()
@@ -526,6 +532,7 @@ def create_diagram(
     out_meta.write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    record_thread_file(out_mmd)
     return (
         f"✅ Saved {diagram_type} diagram to `{out_mmd.resolve()}` "
         f"with README-ready Markdown at `{out_md.resolve()}`. "

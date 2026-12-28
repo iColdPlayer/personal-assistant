@@ -45,7 +45,7 @@ MODEL_OPTIONS: tuple[ModelOption, ...] = (
         label="NVIDIA Nemotron",
         provider="openai",
         model_env="NVIDIA_MODEL",
-        default_model="nvidia/nemotron-3.5-lightning-30b-a3b",
+        default_model="nvidia/nemotron-3.5-super-vl-120b-a12b",
         api_key_env="NVIDIA_API_KEY",
         base_url_env="NVIDIA_BASE_URL",
         default_base_url="https://integrate.api.nvidia.com/v1",
@@ -80,7 +80,7 @@ _MODEL_ALIASES = {
     "nim": "nvidia",
 }
 _PLACEHOLDER_VALUES = {"", "xxx", "your_key_here", "your-api-key", "changeme", "none", "null"}
-DEFAULT_MAX_TOKENS = 2048
+DEFAULT_MAX_TOKENS = 16384
 
 
 def _env(name: str) -> str:
@@ -146,6 +146,11 @@ def resolve_model_key(key: str | None) -> str:
     normalized = normalize_model_key(key)
     if normalized in _OPTIONS_BY_KEY:
         return normalized
+    raw = str(key or "").strip().lower()
+    if raw:
+        for option in MODEL_OPTIONS:
+            if raw == model_id_for(option).lower():
+                return option.key
     return default_model_key()
 
 
@@ -159,7 +164,13 @@ def _max_tokens() -> int:
 
 
 def build_chat_model(model_key: str | None = None):
-    """Create the LangChain chat model for the selected provider."""
+    """Create the LangChain chat model for the selected provider.
+
+    Prompt caching: Gemini, Groq, DeepSeek, and OpenAI-compatible endpoints
+    cache repeated prefixes automatically; Anthropic uses an explicit ephemeral
+    cache_control breakpoint. graph.py also enables a persistent SQLite
+    response cache for every model.
+    """
     key = resolve_model_key(model_key)
     option = get_model_option(key)
     if not model_is_configured(key):
@@ -188,6 +199,7 @@ def build_chat_model(model_key: str | None = None):
             model=model_name,
             api_key=api_key,
             max_tokens=max_tokens,
+            model_kwargs={"cache_control": {"type": "ephemeral"}},
         )
 
     if option.provider == "groq":

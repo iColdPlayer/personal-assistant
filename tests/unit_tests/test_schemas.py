@@ -147,6 +147,7 @@ def test_create_diagram_builds_mermaid_from_structured_graph() -> None:
     assert model.description == "Request flow"
     assert model.ascii_preview == "Client -> ALB"
     assert model.to_mermaid() == (
+        "%% title: Web architecture\n"
         "flowchart LR\n"
         '    n0("Client")\n'
         '    n4{"Authorized?"}\n'

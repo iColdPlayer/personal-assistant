@@ -122,10 +122,6 @@ celerybeat.pid
 *.pem
 *.key
 *.crt
-# Local Streamlit secrets (keep .streamlit/config.toml tracked)
-.streamlit/secrets.toml
-.streamlit/secrets.*
-
 # Google OAuth / service-account credentials
 credentials.json
 credentials*.json
