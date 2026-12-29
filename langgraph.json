@@ -6,5 +6,8 @@
     "agents": "agents.graph:graph"
   },
   "env": ".env",
+  "http": {
+    "app": "./src/agents/http_app.py:app"
+  },
   "image_distro": "wolfi"
 }
